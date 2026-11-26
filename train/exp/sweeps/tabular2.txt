@@ -1,0 +1,4 @@
+# Tabular 2: full training (incl. June) + wind context features
+--name lgbm_full --model lgbm --split full --max-rows 2000000
+--name lgbmx_v1 --model lgbm --split V1 --max-rows 2000000 --extra
+--name lgbmx_full --model lgbm --split full --max-rows 2000000 --extra

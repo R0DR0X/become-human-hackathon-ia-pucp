@@ -1,0 +1,7 @@
+# U-Net sweep 3 (V1): capacity, epochs, wind terrain channels, seeds
+--name B_s1 --lags=-2,-1,0,1,2 --target bias --seed 1
+--name B_s2 --lags=-2,-1,0,1,2 --target bias --seed 2
+--name B_w64 --lags=-2,-1,0,1,2 --target bias --width 64
+--name B_ep80 --lags=-2,-1,0,1,2 --target bias --epochs 80
+--name B_wind --lags=-2,-1,0,1,2 --target bias --wind
+--name B_drop2 --lags=-2,-1,0,1,2 --target bias --drop 0.2 --wd 0.05

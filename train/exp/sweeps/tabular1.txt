@@ -1,0 +1,4 @@
+# Tabular track (machine 2)
+--name tab_smoke --model lgbm --max-rows 200000 --rounds 200
+--name lgbm_v1 --model lgbm --split V1
+--name tabpfn_v1 --model tabpfn --split V1
