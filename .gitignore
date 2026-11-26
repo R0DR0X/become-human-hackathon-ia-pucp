@@ -19,3 +19,4 @@ venv/
 .env
 kaggle.json
 train/exp/out/
+train/exp/pseudo/

@@ -20,18 +20,28 @@ open("/kaggle/working/bh/train/common.py", "wb").write(base64.b64decode("{enc("t
 open("/kaggle/working/bh/{script}", "wb").write(base64.b64decode("{enc(script)}"))
 if "tabular" in "{script}":
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "tabpfn", "lightgbm"])
-for r in {runs!r}:
-    print("### RUN", r, flush=True)
-    p = subprocess.run([sys.executable, "{script}", "--out", "/kaggle/working/out"] + shlex.split(r),
-                       cwd="/kaggle/working/bh")
-    print("### EXIT", p.returncode, flush=True)
+import torch
+ngpu = max(1, torch.cuda.device_count())
+runs = {runs!r}
+queues = [runs[i::ngpu] for i in range(ngpu)]           # one queue per GPU, run in parallel
+def run_queue(gpu, q):
+    for r in q:
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
+        p = subprocess.run([sys.executable, "{script}", "--out", "/kaggle/working/out"] + shlex.split(r),
+                           cwd="/kaggle/working/bh", env=env, capture_output=True, text=True)
+        print(f"### RUN gpu{{gpu}}", r, flush=True)
+        print("\\n".join(l for l in (p.stdout + p.stderr).splitlines() if "RESULT" in l or "Error" in l or "Traceback" in l), flush=True)
+        print("### EXIT", p.returncode, flush=True)
+import threading
+ts = [threading.Thread(target=run_queue, args=(g, q)) for g, q in enumerate(queues)]
+[t.start() for t in ts]; [t.join() for t in ts]
 ''')
 EOF
 
 cat > "$work/kernel-metadata.json" <<EOF
 {"id": "$USER_K/$SLUG", "title": "$SLUG", "code_file": "runner.py", "language": "python",
  "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true",
- "competition_sources": ["hackathon-ia-pucp-2026"], "dataset_sources": [], "kernel_sources": []}
+ "competition_sources": ["hackathon-ia-pucp-2026"], "dataset_sources": [${DATASETS:-}], "kernel_sources": []}
 EOF
 kaggle kernels push -p "$work"
 echo "pushed $USER_K/$SLUG"

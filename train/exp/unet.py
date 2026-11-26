@@ -12,9 +12,9 @@ from common import load, score, splits, hours, gfs_to_wrf, lag_index, C
 
 p = argparse.ArgumentParser()
 p.add_argument("--name", required=True)
-p.add_argument("--split", default="V1", choices=["V1", "V2", "full"])
+p.add_argument("--split", default="V1", choices=["VM", "V1", "V2", "full"])
 p.add_argument("--lags", default="-2,-1,0,1,2")
-p.add_argument("--target", default="bias", choices=["bias", "clim", "none"])
+p.add_argument("--target", default="bias", choices=["bias", "mos", "clim", "none"])
 p.add_argument("--epochs", type=int, default=40)
 p.add_argument("--width", type=int, default=48)
 p.add_argument("--bs", type=int, default=32)
@@ -25,6 +25,19 @@ p.add_argument("--noise", type=float, default=0.05)
 p.add_argument("--ema", type=float, default=0.999)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", default="out")
+p.add_argument("--pseudo", default="", help="npy of pseudo-labels for the held-out samples (val for V1/V2, test for full)")
+p.add_argument("--pseudo-weight", type=float, default=1.0)
+p.add_argument("--daily", action="store_true", help="add 24 h mean GFS channels")
+p.add_argument("--shiftw", type=float, default=0, help="covariate-shift weights: cap of p/(1-p) from a train-vs-target classifier on GFS (0 = off)")
+p.add_argument("--shiftbias", action="store_true", help="estimate the hour/cell bias with the covariate-shift weights")
+p.add_argument("--rotframe", action="store_true", help="predict the wind residual in the GFS-wind-aligned frame (along/cross), rotate back")
+p.add_argument("--metricloss", action="store_true", help="loss = mean_v sqrt(weighted MSE_v), i.e. the official metric")
+p.add_argument("--scoredw", type=float, default=1.0, help="weight of the scored hours (00,03,...,21 UTC)")
+p.add_argument("--mos-lam", type=float, default=10.0, help="ridge penalty of the per-pixel MOS base")
+p.add_argument("--thermo", action="store_true", help="dewpoint-based RH/T adjusted to DEM height (MicroMet/MeteoIO style) as the interpolated GFS")
+p.add_argument("--hdiff", action="store_true", help="add DEM minus GFS-box-mean DEM (model altitude error, MeteoSwiss HDIFF)")
+p.add_argument("--doury", action="store_true", help="two-step input standardization: per-map anomaly + domain mean/std channels")
+p.add_argument("--nolearned", action="store_true", help="disable the free per-pixel learned static embedding")
 p.add_argument("--wind", action="store_true", help="add flow-dependent terrain channels (Le Toumelin 2024)")
 a = p.parse_args()
 
@@ -40,6 +53,31 @@ Xall = np.concatenate([d["Xtr"], d["Xte"]])
 tall = np.concatenate([d["ttr"], d["tte"]])
 ntr = len(d["ttr"])
 Gall = gfs_to_wrf(Xall, d)                        # (N,70,35,4) WRF orientation
+from common import interp_matrix
+_dem = d["dem"].astype(np.float64)
+_gi = np.abs(d["wlat"][:, None] - d["glat"][None]).argmin(1)          # WRF row -> nearest GFS row
+_gj = np.abs(d["wlon"][:, None] - d["glon"][None]).argmin(1)
+box = np.full((len(d["glat"]), len(d["glon"])), np.nan)
+for i in np.unique(_gi):
+    for j in np.unique(_gj):
+        m = (_gi[:, None] == i) & (_gj[None, :] == j)
+        if m.any():
+            box[i, j] = _dem[m].mean()
+_ok = np.argwhere(~np.isnan(box))
+for i, j in np.argwhere(np.isnan(box)):                                # fill outside cells with the nearest filled cell
+    k = _ok[np.abs(_ok - [i, j]).sum(1).argmin()]; box[i, j] = box[k[0], k[1]]
+dem_gfs = (interp_matrix(d["glat"], d["glon"], d["wlat"], d["wlon"]) @ box.ravel()).reshape(_dem.shape)
+hdiff = (_dem - dem_gfs).astype(np.float32)                            # metres; > 0 where terrain is above the GFS-seen terrain
+if a.thermo:
+    Tc = Gall[..., 1] - 273.15
+    es = lambda t: 6.112 * np.exp(17.62 * t / (243.12 + t))
+    e = np.clip(Gall[..., 0], 1, 100) / 100 * es(Tc)
+    Td = 243.12 * np.log(e / 6.112) / (17.62 - np.log(e / 6.112))
+    T2 = Tc - 0.0065 * hdiff
+    Td2 = np.minimum(Td - 0.002 * hdiff, T2)
+    Gall[..., 0] = np.clip(100 * es(Td2) / es(T2), 0, 100)
+    Gall[..., 1] = T2 + 273.15
+    print("thermo base applied; hdiff range", float(hdiff.min()), float(hdiff.max()), flush=True)
 Ytr = d["Ytr"]
 if a.split == "full":
     tr = np.ones(ntr, bool); va = np.zeros(ntr, bool)
@@ -50,11 +88,61 @@ hall = hours(tall)
 # lag indices computed separately per period so train never borrows test hours
 idx = np.concatenate([lag_index(d["ttr"], lags), lag_index(d["tte"], lags) + ntr])
 
+# covariate-shift weights: how much each training sample looks like the target period (val for V1/V2, test for full)
+sw = np.ones(ntr, np.float32)
+if a.shiftw > 0:
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.decomposition import PCA
+    Z = Xall.reshape(len(Xall), -1)
+    Z = (Z - Z.mean(0)) / (Z.std(0) + 1e-6)
+    target = np.where(va)[0] if a.split != "full" else np.arange(ntr, len(tall))
+    src = np.where(tr)[0]
+    pca = PCA(20, random_state=0).fit(Z[np.concatenate([src, target])])
+    hh_all = hours(tall)
+    feats_ = np.concatenate([pca.transform(Z), np.sin(2 * np.pi * hh_all / 24)[:, None], np.cos(2 * np.pi * hh_all / 24)[:, None]], 1)
+    clf = LogisticRegression(C=0.1, max_iter=2000).fit(feats_[np.concatenate([src, target])],
+                                                       np.r_[np.zeros(len(src)), np.ones(len(target))])
+    pr = clf.predict_proba(feats_[src])[:, 1]
+    w = pr / (1 - pr) * len(src) / len(target)
+    w = np.clip(w / w.mean(), 0.1, a.shiftw)
+    sw[src] = w / w.mean()
+    print("shift weights: mean %.2f max %.2f  top-month share" % (sw[src].mean(), sw[src].max()),
+          {m: round(float(sw[src][np.array([int(k[4:6]) for k in d["ttr"][src]]) == m].mean()), 2) for m in range(2, 7)}, flush=True)
+
 # baseline (from training split only)
 G_tr = Gall[:ntr]
 if a.target == "bias":
-    corr = np.stack([(Ytr[tr] - G_tr[tr])[hours(d["ttr"])[tr] == k].mean(0) for k in range(24)])
+    _h = hours(d["ttr"]); _w = sw if a.shiftbias else np.ones(ntr, np.float32)
+    corr = np.stack([np.average((Ytr - G_tr)[tr & (_h == k)], axis=0, weights=_w[tr & (_h == k)]) for k in range(24)])
     base = Gall + corr[hall]
+elif a.target == "mos":
+    # Per-pixel ridge MOS of the residual Y - G, so the offset scales with the GFS state (not a fixed wet-season mean).
+    # Features per variable: its own GFS lags -1,0,+1 (U and V jointly), the hour/cell mean bias, hour harmonics, 1.
+    _h = hours(d["ttr"])
+    corr = np.stack([(Ytr - G_tr)[tr & (_h == k)].mean(0) for k in range(24)])
+    idx3 = np.concatenate([lag_index(d["ttr"], [-1, 0, 1]), lag_index(d["tte"], [-1, 0, 1]) + ntr])
+    ang = 2 * np.pi * hall / 24
+    harm = np.stack([np.sin(ang), np.cos(ang), np.sin(2 * ang), np.cos(2 * ang)], 1).astype(np.float32)
+    N_, P_ = len(Gall), Gall.shape[1] * Gall.shape[2]
+    base = Gall.copy()
+    tr_rows = np.where(tr)[0]
+    for v in range(4):
+        vs = [v] if v < 2 else [2, 3]
+        cols = [Gall[idx3[:, j]][..., k].reshape(N_, P_) for j in range(3) for k in vs]
+        cols.append(corr[hall][..., v].reshape(N_, P_))
+        cols += [np.broadcast_to(harm[:, i:i + 1], (N_, P_)) for i in range(4)]
+        A = np.stack(cols, -1).astype(np.float32)                       # (N,P,F)
+        mu_A, sd_A = A[tr_rows].mean(0), A[tr_rows].std(0) + 1e-6
+        A = (A - mu_A) / sd_A
+        A = np.concatenate([A, np.ones((N_, P_, 1), np.float32)], -1)
+        Fd = A.shape[-1]
+        R = a.mos_lam * np.eye(Fd, dtype=np.float32); R[-1, -1] = 0
+        At = A[tr_rows]
+        y = (Ytr - G_tr)[tr_rows][..., v].reshape(len(tr_rows), P_)
+        coef = np.linalg.solve(np.einsum("npf,npg->pfg", At, At) + R[None], np.einsum("npf,np->pf", At, y)[..., None])[..., 0]
+        base[..., v] += np.einsum("npf,pf->np", A, coef).reshape(Gall.shape[:3])
+        del A, At
+    print("MOS base fitted", flush=True)
 elif a.target == "clim":
     corr = np.stack([Ytr[tr][hours(d["ttr"])[tr] == k].mean(0) for k in range(24)])
     base = corr[hall]
@@ -76,8 +164,11 @@ gy, gx = np.gradient(dem / 3000.0)
 lap = gaussian_filter(dem, 1) - gaussian_filter(dem, 4)
 anom = dem - gaussian_filter(dem, 4.5)             # sub-grid elevation (~27 km smoothing)
 LAT, LON = np.meshgrid(d["wlat"], d["wlon"], indexing="ij")
-static = np.stack([dz, gx * 10, gy * 10, lap / lap.std(), anom / anom.std(),
-                   (LAT - LAT.mean()) / LAT.std(), (LON - LON.mean()) / LON.std()]).astype(np.float32)
+static_list = [dz, gx * 10, gy * 10, lap / lap.std(), anom / anom.std(),
+                   (LAT - LAT.mean()) / LAT.std(), (LON - LON.mean()) / LON.std()]
+if a.hdiff:
+    static_list.append(hdiff / hdiff.std())
+static = np.stack(static_list).astype(np.float32)
 
 # grid_sample coordinates of WRF points inside GFS grid (GFS row 0 = north)
 glat, glon = d["glat"], d["glon"]
@@ -88,6 +179,11 @@ GRID = torch.tensor(np.stack([sx, sy], -1)[None], dtype=torch.float32, device=de
 _gy, _gx = np.gradient(dem.astype(np.float64), 3000.0)
 slope = np.arctan(np.hypot(_gx, _gy)).astype(np.float32)
 aspect = np.arctan2(-_gx, -_gy).astype(np.float32)
+if a.daily:
+    idx24 = np.concatenate([lag_index(d["ttr"], list(range(-23, 1))), lag_index(d["tte"], list(range(-23, 1))) + ntr])
+    Dg = np.zeros_like(Gn); Dx = np.zeros_like(Xn)
+    for j in range(24):
+        Dg += Gn[idx24[:, j]] / 24; Dx += Xn[idx24[:, j]] / 24
 T = lambda z: torch.tensor(np.ascontiguousarray(z), dtype=torch.float32, device=dev)
 Gn_t = T(Gn).permute(0, 3, 1, 2)                   # (N,4,70,35)
 Xn_t = T(Xn).permute(0, 3, 1, 2)                   # (N,4,17,13)
@@ -95,19 +191,40 @@ base_t = T(base).permute(0, 3, 1, 2)
 corr_t = T(corr_n).permute(0, 3, 1, 2)             # (24,4,70,35)
 S_t = T(static)[None]
 C_t = T(C)[None, :, None, None]
-Y_t = T(Ytr).permute(0, 3, 1, 2)
+Yfull = np.concatenate([Ytr, np.zeros((len(tall) - ntr,) + Ytr.shape[1:], np.float32)])
+pseudo_i = np.array([], dtype=np.int64)
+if a.pseudo:
+    held = np.where(va)[0] if a.split != "full" else np.arange(ntr, len(tall))
+    _pp = a.pseudo
+    if not os.path.exists(_pp):  # e.g. Kaggle dataset mount paths differ between runtimes
+        import glob
+        _hits = glob.glob(f"/kaggle/input/**/{os.path.basename(_pp)}", recursive=True)
+        assert _hits, f"pseudo-label file not found: {_pp}"
+        _pp = _hits[0]
+    Yp = np.load(_pp).astype(np.float32)
+    assert Yp.shape[0] == len(held), (Yp.shape, len(held))
+    Yfull[held] = Yp
+    pseudo_i = held
+Y_t = T(Yfull).permute(0, 3, 1, 2)
+del Yfull
 idx_t = torch.tensor(idx, device=dev)
 h_t = torch.tensor(hall, device=dev)
 L = len(lags)
 UV_t = T(Gall[..., 2:]).permute(0, 3, 1, 2)           # raw GFS U,V on the WRF grid
 slope_t, aspect_t = T(slope)[None], T(aspect)[None]
-NW = 4 if a.wind else 0
+NW = (4 if a.wind else 0) + (4 if a.daily else 0)
+NC = 4 if a.daily else 0
+if a.daily:
+    Dg_t = T(Dg).permute(0, 3, 1, 2); Dx_t = T(Dx).permute(0, 3, 1, 2)
 
 
 def make_batch(ii, noise=0.0):
     B = len(ii)
     lag_i = idx_t[ii]                              # (B,L)
     g = Gn_t[lag_i].reshape(B, 4 * L, 70, 35)
+    if a.doury:
+        gm, gs = g.mean((2, 3), keepdim=True), g.std((2, 3), keepdim=True) + 1e-3
+        g = torch.cat([(g - gm) / gs, gm.expand(-1, -1, 70, 35), gs.expand(-1, -1, 70, 35)], 1)
     x = Xn_t[lag_i].reshape(B, 4 * L, 17, 13)
     if noise > 0:
         g = g + noise * torch.randn_like(g); x = x + noise * torch.randn_like(x)
@@ -121,9 +238,22 @@ def make_batch(ii, noise=0.0):
         rel = wdir - aspect_t
         alpha = torch.atan(torch.tan(slope_t) * torch.cos(rel))
         parts.append(torch.stack([spd / 3, alpha * 3, torch.sin(rel) * slope_t * 3, torch.cos(rel) * slope_t * 3], 1))
+    if a.daily:
+        parts.append(Dg_t[ii])
     fine = torch.cat(parts, 1)
-    coarse = torch.cat([x, hh.expand(B, 2, 17, 13)], 1)
+    coarse = torch.cat([x, hh.expand(B, 2, 17, 13)] + ([Dx_t[ii]] if a.daily else []), 1)
     return fine, coarse
+
+
+def to_uv(out, ii):
+    """If rotframe, channels 2,3 are along/cross-wind residuals in the GFS wind frame; rotate to U,V."""
+    if not a.rotframe:
+        return out
+    uv = UV_t[ii]
+    spd = torch.sqrt(uv[:, 0] ** 2 + uv[:, 1] ** 2 + 1e-6)
+    su, sv = uv[:, 0] / spd, uv[:, 1] / spd                 # unit vector along the GFS wind
+    ra, rc = out[:, 2], out[:, 3]
+    return torch.cat([out[:, :2], (ra * su - rc * sv)[:, None], (ra * sv + rc * su)[:, None]], 1)
 
 
 # ---------------- model ----------------
@@ -167,14 +297,22 @@ class UNet(nn.Module):
         return s.head(y)[:, :, :70, :35]
 
 
-cfine = 4 * L + 4 + static.shape[0] + 2 + NW
-model = UNet(cfine, 4 * L + 2, a.width, a.drop).to(dev)
-ema = UNet(cfine, 4 * L + 2, a.width, a.drop).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
+cfine = 4 * L * (3 if a.doury else 1) + 4 + static.shape[0] + 2 + NW
+model = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop).to(dev)
+ema = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
 for q in ema.parameters():
     q.requires_grad_(False)
+if a.nolearned:
+    for net in (model, ema):
+        net.learned.requires_grad_(False)
 nparams = sum(q.numel() for q in model.parameters())
 
-tr_i = np.where(tr)[0]
+tr_i = np.concatenate([np.where(tr)[0], pseudo_i])
+wts_t = torch.ones(len(tall), device=dev)
+wts_t[:ntr] = torch.tensor(sw, device=dev)                       # covariate-shift weights first
+wts_t[torch.tensor(pseudo_i, device=dev, dtype=torch.long)] *= a.pseudo_weight   # then pseudo-label weight
+if a.scoredw != 1:
+    wts_t[torch.tensor(hall % 3 == 0, device=dev)] *= a.scoredw
 steps = a.epochs * int(np.ceil(len(tr_i) / a.bs))
 opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=steps, pct_start=0.15)
@@ -186,7 +324,7 @@ def predict(net, ii):
     for k in range(0, len(ii), 64):
         b = torch.tensor(ii[k:k + 64], device=dev)
         fine, coarse = make_batch(b)
-        r = net(fine, coarse) * C_t
+        r = to_uv(net(fine, coarse), b) * C_t
         out.append((base_t[b] + r).permute(0, 2, 3, 1).cpu().numpy())
     P = np.concatenate(out)
     P[..., 0] = np.clip(P[..., 0], 0, 100)
@@ -203,7 +341,9 @@ for ep in range(a.epochs):
         b = torch.tensor(perm[k:k + a.bs], device=dev)
         fine, coarse = make_batch(b, a.noise)
         target = (Y_t[b] - base_t[b]) / C_t
-        loss = F.mse_loss(model(fine, coarse), target)
+        se = ((to_uv(model(fine, coarse), b) - target) ** 2).mean((2, 3))          # (B,4), already divided by C
+        mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
+        loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
         opt.zero_grad(set_to_none=True); loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step()

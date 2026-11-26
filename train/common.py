@@ -46,8 +46,9 @@ def score(pred, true, t=None):
 
 
 def splits(t):
-    """Temporal validation splits: V1 = all of June, V2 = June 16-30."""
+    """Temporal validation splits: VM = May (train Feb-Apr), V1 = June, V2 = June 16-30."""
     return {
+        "VM": (t < "2024050100", (t >= "2024050100") & (t < "2024060100")),   # forward-chain fold: May
         "V1": (t < "2024060100", t >= "2024060100"),
         "V2": (t < "2024061600", t >= "2024061600"),
     }

@@ -8,7 +8,8 @@ X() { timeout "${2:-300}" colab "${A[@]}" exec -s "$S" <<<"$1"; }
 
 colab "${A[@]}" sessions 2>/dev/null | grep -q "^\[$S\]" || colab "${A[@]}" new -s "$S" --gpu T4 || exit 1
 X 'import os; [os.makedirs(p, exist_ok=True) for p in ("/content/bh/data", "/content/bh/train/exp/sweeps", "/root/.kaggle")]' 60
-for f in train/common.py "$SCRIPT" "$SWEEP"; do timeout 120 colab "${A[@]}" upload -s "$S" "$f" "/content/bh/$f" || exit 1; done
+X 'import os; os.makedirs("/content/bh/train/exp/pseudo", exist_ok=True)' 60
+for f in train/common.py "$SCRIPT" "$SWEEP" ${EXTRA:-}; do timeout 120 colab "${A[@]}" upload -s "$S" "$f" "/content/bh/$f" || exit 1; done
 # Kaggle token (the user's own) only to download the competition data on the user's own VM; deleted right after.
 timeout 60 colab "${A[@]}" upload -s "$S" "$HOME/.kaggle/access_token" /root/.kaggle/access_token || exit 1
 X '
