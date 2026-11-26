@@ -1,0 +1,3 @@
+# distilled students for the product: full data + pseudo-labels on the test period (teacher = equal mean of full models)
+--name DST_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --pseudo train/exp/pseudo/pseudo_test.npy --seed 30
+--name DST_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --pseudo train/exp/pseudo/pseudo_test.npy --seed 31

@@ -33,6 +33,26 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 - L5 (user): "vamos con los dos pre y de cero dale hazme feliz podemos tener dos maquinas tranqui". Decision: machine 1 (Colab session `bh`) runs the from-scratch U-Net; machine 2 (Colab session `bh2`) runs the tabular track (LightGBM + TabPFN). Pretrained-weight submissions stay separate until the organizers confirm they are allowed.
 - L6 (user): "bueno hay de 0,507 asi que toca ponernos las pilas". Leaderboard 2026-11-26 ~04:30 UTC: top 0.51599 (SciTeX), then 0.508, 0.506; 9 teams between 0.49 and 0.52 (likely a shared recipe). Target: > 0.52, then 0.55+.
 - L7: The Colab CLI hung on the md5-check exec and no data reached the VM; free Colab refuses a second GPU session. Decision: both tracks run as private Kaggle GPU kernels (data already mounted): `bh-sweep1` (U-Net) and `bh-tabular1` (LightGBM + TabPFN), via `train/exp/kaggle_run.sh`.
+- L8 (user): "bien sabes nc si vale la pena un mandar un subagente de asesor para que nos diga si estamos bien o mal". Devil's-advocate review findings:
+  - [BUG, fixed] `--pseudo-weight` was overwritten by the shift weights in V1/V2 (introduced after sweep 5 was launched, so sweep 5 results are valid).
+  - [RISK, resolved] pseudoV1_val.npy is the EQUAL-weight mean of 8 V1-trained models (no NNLS on June). Now reproducible via `train/exp/make_pseudo.py`, which asserts split=V1. The P_v1 gain (+0.006) is near seed noise (±0.004): confirm with more seeds.
+  - [RISK] BL1/BL2 V1 scores are optimistic: NNLS weights are fitted on June itself.
+  - [RISK] Deliverables missing: submission_notebook.ipynb, weights in models/, REPORTE_PRODUCTO.md, app. The final LB pick must be reproducible by one notebook within a Kaggle/Colab session.
+  - [RISK] Product: the U-Net uses GFS t+1, t+2 (lags −2..2). It needs its own windowing at the forecast edge, and must save corr/mu/sd/static arrays with the weights. 7×w64 fp32 ≈ 230 MB, so use fp16 or Hugging Face.
+  - [IDEA] Metric-aligned loss (mean_v sqrt(MSE_v)) + upweight scored hours: implemented (`--metricloss`, `--scoredw`).
+  - [IDEA] Shrink the wind residual toward the base (α_U, α_V); needs LB probes.
+  - [PRIORITY] Freeze the model around Dec 2. Then notebook + weights (2 days), then product/report/video (5–6 days).
+- L9: Sweep 5 (V1): P_v1 (pseudo-labels, w=1) 0.4691; P05_v1 (w=0.5) 0.4692; the best non-pseudo single model W64_lr1e3 scores 0.4633.
+
+- L10 (user): "investiga bien en tdoo el mundo como se hace esto que estamos haciendo para ver si hacemos algo mal". Worldwide audit (Fable 5.2): most steps OK (bilinear interpolation, residual target, MSE, forward-chain validation, no leakage). Fixes: thermodynamic RH/T base (MicroMet/MeteoIO), HDIFF = DEM − GFS-box-mean DEM (MeteoSwiss), Doury two-step input standardization (Météo-France), ablate the learned per-pixel embedding, shrink the wind residual. Implemented as `--thermo`, `--hdiff`, `--doury`, `--nolearned` and tested in sweep 7 on VM and V1.
+- L11: DEM orientation verified: corr(mean WRF T, dem) = −0.934; with flipud(dem) it is −0.038.
+- L12: Sweep 6: **pseudo-labels confirmed** (P_v1 0.4691, P05_v1 0.4692, P_s1 0.4683 vs no-pseudo 0.4633/0.4579; +0.008). **MOS base rejected**: MOS_v1 0.4430 vs ~0.46 for bias; MOS_vm 0.4100.
+
+- L13: Sweep 6 Kaggle part (V1; baseline W64_lr1e3 seeds 0.4633 / 0.4579): M_v1 metric loss 0.4559 (no gain), SH5_v1 covariate-shift weights 0.4415 (worse), ROT_v1 wind frame 0.4508 (worse), MOSM_v1 0.4450 (worse), SW2_v1 scored hours ×2 0.4634 (neutral). VM fold baseline B_vm 0.4129. Only the pseudo-labels survive.
+
+- L14: Pseudo-labels act as **distillation**. Single students score 0.468–0.469 (P_s2 0.4693), close to the 8-model teacher mean (0.4722), but the mean of 4 students (0.4704) does NOT beat the teacher. 50/50 students + teacher scores 0.4718. Decision: for the LB, grow a diverse full-data ensemble. Pseudo-label students are valuable for the **product**: one weight file of near-ensemble quality. pseudo_test.npy = equal mean of F64_s0..4 + B_lag5_bias_full (make_pseudo.py).
+
+- L15: Sweep 7 (VM / V1; baselines 0.4129 / ~0.4606): thermo 0.4125/0.4621, hdiff 0.4142/0.4625, doury 0.4087/0.4619, nolearned 0.4115/0.4634, all three 0.4137/0.4598. None beats seed noise alone. **But they add ensemble diversity**: V1 ensemble of 4 → 0.4694, 8 → 0.4722, 12 → 0.4742, 16 → 0.4740 (plateau); 8 diverse-only → 0.4734 vs 8 base → 0.4722. Decision: final = equal-weight ensemble of ~12–16 diverse full-data U-Nets. Training full versions now (fulldiv.txt on Kaggle, full8.txt on Colab).
 
 ## Research-backed plan (T3)
 
@@ -61,6 +81,20 @@ Ranked by expected impact. Each idea is tagged with its source.
 | R14 | Small-weight PSD/gradient loss for wind structure | Saccardi 2025 https://arxiv.org/abs/2510.13722 | low priority |
 | — | Skip: diffusion/flow matching (raises RMSE), foundation models (Prithvi WxC, ORBIT-2, StormCast: heavy, mismatched inputs, may break the official-data rule) | PMRF https://arxiv.org/abs/2410.00418 · https://github.com/IBM/granite-wxc | rejected |
 
+### Third pass: wind and season shift, multilingual (2026-11-26)
+
+| # | Technique | Source | Status |
+|---|---|---|---|
+| R15 | Covariate-shift sample weights: a classifier separates training GFS from target-period GFS; weight = p/(1−p); also a weighted bias. Generalizes the "+June" gain | Rasp & Lerch 2018 https://arxiv.org/pdf/1805.09091 · Shifts https://arxiv.org/pdf/2107.07455 | implemented (`--shiftw`, `--shiftbias`) |
+| R16 | Ensembles gain about 2× more under shift (−9% vs −5% RMSE) | Shifts benchmark Table 9 | in use |
+| R17 | Analog ensemble (AnEn) as a non-neural blend member; competitive with a CNN for WRF wind | Rozoff & Alessandrini 2022 · https://github.com/Weiming-Hu/AnalogsEnsemble | pending |
+| R18 | Wind residual in the GFS-wind-aligned frame (along/cross), plus direction-aware inputs | DEVINE improved, Helbig 2026 https://egusphere.copernicus.org/preprints/2026/egusphere-2026-5871/ | implemented (`--rotframe`) |
+| R19 | Direction-dependent exposure Sx and multi-scale TPI | Wind-Topo https://rmets.onlinelibrary.wiley.com/doi/10.1002/qj.4265 · Winstral 2017 https://doi.org/10.1175/jhm-d-16-0054.1 | pending |
+| R20 | Cordillera Blanca diurnal valley winds (up-valley peak 16 LT, down-valley at night); dry-season NE winds | Rosales 2022 https://www.mdpi.com/2073-4433/13/2/344 | context |
+| R21 | Separate CNNs for wind direction and speed beat a joint model | Dupuy 2023 https://npg.copernicus.org/articles/30/553/2023/ | pending |
+| R22 | Pseudo-labels only as distillation of a strong ensemble; validate on June with June held out | Self-learning literature (classification only) | **works**: P_v1 0.4691 vs 0.4633 |
+| R23 | Predict dewpoint depression or q and convert to RH (thermodynamic consistency) | Zanetta 2023 https://arxiv.org/abs/2212.04487 | low priority |
+
 Open question for the organizers: are pretrained weights (e.g. TabPFN) allowed under "only official data"?
 
 Gaps: no quantified seed-ensemble gain found; Wind-Topo, DEVINE 2023 and Sha 2020 full texts were unavailable.
@@ -76,6 +110,12 @@ Gaps: no quantified seed-ensemble gain found; Wind-Topo, DEVINE 2023 and Sha 202
 | U3 | E_lag7_bias: lags −4..4 | 0.4542 | 9.41 | 0.94 | 1.67 | 1.54 | More lags: no gain. |
 | L3 | lgbmx_b30_v1: bias from last 30 d | 0.3995 | 11.62 | 1.05 | 1.76 | 1.63 | R6 |
 | L4 | lgbmx_b30w3_v1: + 3× weight last 30 d | 0.4037 | 11.45 | 1.04 | 1.77 | 1.61 | R6 |
+| U4 | B_s1 / B_s2 (seeds) | 0.4568 / 0.4618 | 9.16 / 9.19 | 0.94 / 0.93 | 1.68 / 1.65 | 1.53 / 1.52 | Seed noise ±0.004 |
+| U5 | B_w64 (width 64, 8.2M params) | 0.4629 | 9.14 | 0.92 | 1.65 | 1.52 | Capacity: small gain |
+| U6 | B_ep80 | 0.4350 | 9.71 | 0.95 | 1.75 | 1.60 | Overfits the wet season: peak at ep 40 (0.4593), then declines |
+| U7 | B_wind (flow-dependent terrain channels) | 0.4557 | 9.30 | 0.93 | 1.68 | 1.54 | R4: no gain in the U-Net |
+| U8 | B_drop2 (dropout 0.2, wd 0.05) | 0.4568 | 9.35 | 0.94 | 1.66 | 1.52 | Neutral |
+| BL2 | Mean of 7 U-Nets (+10% LightGBM) | 0.4713 (0.4723) | 9.00 | 0.91 | 1.62 | 1.49 | R7: ensembling +0.01 |
 | BL1 | Blend U1 + U3 + L4 (per-variable NNLS) | 0.4667 | 9.21 | 0.92 | 1.63 | 1.50 | R7 |
 | L2 | lgbmx_v1: + large-scale GFS state, ±3 h wind lags | 0.3838 | 12.03 | 1.10 | 1.78 | 1.65 | R4 (wind context) |
 | L1 | lgbm_v1: LightGBM residual over GFS+bias, 3M rows, trained Feb–May | 0.3775 | 11.78 | 1.09 | 1.86 | 1.67 | R3 (FMI XGBoost) |

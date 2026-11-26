@@ -1,0 +1,7 @@
+# full-data ensemble members (diversity: width, lr, lags, dropout, seeds)
+--name F64lr_s0 --lags=-2,-1,0,1,2 --target bias --split full --width 64 --lr 1e-3 --seed 10
+--name F64lr_s1 --lags=-2,-1,0,1,2 --target bias --split full --width 64 --lr 1e-3 --seed 11
+--name F48_e7_s0 --lags=-4,-2,-1,0,1,2,4 --target bias --split full --seed 12
+--name F48_d2_s0 --lags=-2,-1,0,1,2 --target bias --split full --drop 0.2 --wd 0.05 --seed 13
+--name F48_s0 --lags=-2,-1,0,1,2 --target bias --split full --seed 14
+--name F48_s1 --lags=-2,-1,0,1,2 --target bias --split full --seed 15

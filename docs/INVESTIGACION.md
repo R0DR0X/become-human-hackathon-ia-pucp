@@ -39,7 +39,9 @@ Referencias:
 - https://andina.pe/agencia/noticia-ancash-supera-cifra-incendios-forestales-2025-y-alcanza-los-224-siniestros-este-ano-1096667.aspx
 - https://ancashnoticias.com/2026/10/12/seis-incendios-forestales-afectan-900-hectareas-del-parque-nacional-huascaran/
 
-**Brecha:** los avisos de SENAMHI cubren regiones enteras ("Sierra centro y sur") y no tienen índice de peligro de incendio. SERFOR *detecta* focos ya activos (satélite). CENEPRED tiene escenarios estáticos. Nadie da un pronóstico de peligro de incendio a 48 h por quebrada.
+**Lo que ya existe (verificado el 26 nov 2026):** SENAMHI publica un boletín diario de pronóstico de incendios forestales, a escala nacional y por macrorregión (Sierra/Selva × Norte/Centro/Sur). Considera humedad relativa, viento, precipitación y días consecutivos sin lluvia, más focos de calor VIIRS/MODIS de SERFOR, con condiciones previstas a las 13:00 h para ~2 días. https://www.senamhi.gob.pe/site/incendio/?p=prono-incendio · ejemplo: https://www.senamhi.gob.pe/load/file/02256SENA-1485.pdf
+
+**Brecha real:** ese producto es nacional y por macrorregión, con un solo momento del día. SERFOR *detecta* focos ya activos (satélite). CENEPRED tiene escenarios estáticos. Nadie da un pronóstico **horario a 3 km, por quebrada**, del peligro meteorológico de incendio en la Cordillera Blanca, donde una celda de 27 km promedia nevados de 6000 m con valles de 3000 m. Nuestro aporte no es "el primer índice de incendios", sino **resolución en terreno complejo + niveles de acción por sector**.
 
 ### Índices calculables solo con T, RH y viento
 
@@ -70,6 +72,27 @@ Nombre tentativo: **Nina Alerta** (*nina* = fuego en quechua; confirmar con un h
   5. Boletín diario redactado por un LLM a partir de números por distrito (plantilla fija, cifras en el texto).
   6. Canales: bot de Telegram (suscripción por distrito), correo diario; WhatsApp como extra.
 - Validación para el pitch: correr los índices sobre los incendios de sep–oct 2026 (Llanganuco, Masin, Huasta). Usar "lo marcamos rojo 36 h antes" **solo si los datos lo muestran**.
+
+### Alcance: alerta multiamenaza (pedido del equipo, 26 nov)
+
+> "no solo queremos enfocarnos en incendios sino tambien en congeladads que afectan osea predecir todos los fenomenos que puedan afectar a personas de manera directa e indirecta"
+
+El producto cubre todo fenómeno que se pueda derivar de las salidas del modelo (T, HR, U, V a 3 km por hora, más el relieve):
+
+| Fenómeno | Cómo se calcula | A quién afecta |
+|---|---|---|
+| Peligro meteorológico de incendio | Fosberg FFWI / HDW (T, HR, viento) | Guardaparques, municipios, comunidades que queman rastrojo |
+| Heladas | T ≤ 0 °C (y ≤ −3, −6) por banda de altitud y hora | Agricultores (papa, maíz), ganaderos, salud |
+| Frío extremo / sensación térmica | Wind chill (T + viento) | Niños y adultos mayores en zonas altas, ganado (alpacas), montañistas |
+| Viento fuerte | √(U²+V²) y ráfagas estimadas | Techos, tendido eléctrico, propagación de fuego, drones, transporte |
+| Aire muy seco | HR baja | Salud respiratoria, estrés hídrico de cultivos, propagación de fuego |
+| Nivel de congelamiento | Altitud de la isoterma de 0 °C con el DEM | Montañismo, deshielo de glaciares |
+| Grados-día positivos en glaciar | T > 0 °C acumulada sobre ~4800 m | Indirecto: deshielo, riesgo de aluvión / GLOF (indicador, no predicción) |
+| Calor en valles | Índice de calor (T + HR) | Trabajadores agrícolas en valles bajos |
+
+**Estado: diseño del producto en pausa** (pedido del equipo, 26 nov: "aun no diseñemos el producto pero guardalo para hacerlo despues"). Al retomarlo: incluir **solo los fenómenos que de verdad ocurren** en la zona, verificados con la salida del modelo sobre el periodo de test (por ejemplo, si el calor en valles nunca pasa un umbral útil, se descarta).
+
+Fuera de alcance del modelo: lluvia, huaicos y deslizamientos (no hay precipitación en la salida). Se pueden mostrar como capa complementaria de Open-Meteo, pero siempre etiquetados como "no es salida de nuestro modelo".
 
 ### Pendiente de verificar
 
