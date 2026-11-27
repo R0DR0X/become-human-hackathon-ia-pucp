@@ -9,7 +9,8 @@
  "torch": "2.15.0+cpu",
  "files": {
   "norm_stats.npz": "a4170e2a88763cd718ee57b9834f19bbabb52d4204de106ac3f47df034bd93fb",
-  "windfix00.npy": "24647235df065890767f0723a92eedafe424428451ea21affcc2ff4330108ffd"
+  "windfix00.npy": "24647235df065890767f0723a92eedafe424428451ea21affcc2ff4330108ffd",
+  "pca_k75.npz": "757483591f03685dc1dbfe79f4dfa2c7182b7bca558a444ce29e490816ac7a8a"
  },
  "windfix_shape": [
   2450,
@@ -718,5 +719,22 @@
     "wind": false
    }
   }
- ]
+ ],
+ "pca": {
+  "file": "pca_k75.npz",
+  "k": 75,
+  "space": "raw",
+  "center": "pixel",
+  "vars": [
+   "RH",
+   "T",
+   "U",
+   "V"
+  ],
+  "fit": "all 2935 training WRF hours (train/exp/t12_pca.py Proj)",
+  "submission": "C10",
+  "public_lb": 0.49673,
+  "c10_csv_sha256": "5d9b9b02506450af6855df07ee0146f9ea2444f12c27a9c5630849daa934b8c5",
+  "recipe": "after the C1 recipe: per variable P_k = mu + (P - mu) V_k V_k^T, then RH clipped to [0, 100]"
+ }
 }

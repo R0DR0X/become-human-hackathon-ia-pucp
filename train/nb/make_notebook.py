@@ -12,17 +12,20 @@ md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md("""
-# Notebook de reproducibilidad · submission C1 (LB público 0.49650)
+# Notebook de reproducibilidad · submission C10 (LB público 0.49673)
 
-Este notebook reproduce nuestra mejor submission, **C1**: el promedio con pesos iguales de **20 U-Nets residuales**
-entrenadas con toda la data de entrenamiento, más una **corrección lineal por píxel del viento (U, V) a las 00 UTC**
-mezclada 50/50 con el ensamble.
+Este notebook reproduce nuestra mejor submission, **C10**. Parte de **C1** (LB público 0.49650): el promedio con
+pesos iguales de **20 U-Nets residuales** entrenadas con toda la data de entrenamiento, más una **corrección lineal
+por píxel del viento (U, V) a las 00 UTC** mezclada 50/50 con el ensamble. C10 añade un último paso: cada campo
+predicho se **proyecta sobre las 75 componentes principales** de los campos WRF de entrenamiento (por variable,
+centrado por píxel), lo que elimina ruido espacial que no se parece a ningún patrón real del WRF.
 
-Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente:
+Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente, y la variable `TARGET` elige la
+submission (`"C10"` por defecto, `"C1"` sin la proyección PCA):
 
 | Modo | Qué hace | Tiempo aproximado |
 |---|---|---|
-| `"predict"` (por defecto) | Carga los pesos fp16 de `models/`, predice el periodo de test y escribe `submission.csv`. | ~35 min en CPU, pocos minutos en GPU |
+| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (o del dataset privado de Kaggle `rodrigopiantoanton/bh-weights` si se adjunta como input), predice el periodo de test y escribe `submission.csv`. | ~35 min en CPU, pocos minutos en GPU |
 | `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego predice. | ~70 min en Kaggle con 2× T4 |
 
 Reglas que cumple: solo usa la data oficial de la competencia (`train.npz`, `test.npz`, `static.npz`), semillas fijas,
@@ -33,13 +36,16 @@ experimentos (`train/exp/unet.py`, `train/common.py`, `train/exp/t8_eval.py`); e
 code("""
 # Configuration
 MODE = "predict"   # "predict": fp16 weights from models/  |  "train": retrain the 20 members, then predict
+TARGET = "C10"     # "C10": C1 + PCA projection (k=75)  |  "C1": without the projection
 SMOKE = False      # True: quick code-path check (1 member; in train mode only 1 epoch)
 
 import os
-MODE = os.environ.get("BH_MODE", MODE)                     # optional override for automated runs
+MODE = os.environ.get("BH_MODE", MODE)                     # optional overrides for automated runs
+TARGET = os.environ.get("BH_TARGET", TARGET)
 SMOKE = os.environ.get("BH_SMOKE", str(SMOKE)).lower() in ("1", "true", "yes")
 assert MODE in ("predict", "train"), MODE
-print("MODE =", MODE, "| SMOKE =", SMOKE)
+assert TARGET in ("C10", "C1"), TARGET
+print("MODE =", MODE, "| TARGET =", TARGET, "| SMOKE =", SMOKE)
 """)
 
 md("""
@@ -49,6 +55,10 @@ El notebook detecta si corre en Kaggle o en local. En local, la raíz del reposi
 (o su carpeta padre si se abre desde `train/`). En Kaggle, el código está en `/kaggle/working/bh` o en un dataset
 de `/kaggle/input`, y la data oficial se lee del directorio de la competencia en `/kaggle/input`.
 Todas las rutas del repositorio son relativas a su raíz: `data/`, `models/`, `train/`.
+
+Los pesos se buscan, en orden, en `$BH_MODELS`, en `models/` y en cualquier dataset adjunto en `/kaggle/input` que
+contenga `manifest.json` y los 20 archivos `.pt`. En Kaggle basta con adjuntar el dataset privado
+`rodrigopiantoanton/bh-weights` (*Add Input → Your Datasets*).
 """)
 
 code("""
@@ -76,10 +86,10 @@ import torch
 from common import load, write_submission, VARS
 
 KAGGLE = R.on_kaggle()
-MODELS = "models"
+MODELS = R.find_models(ROOT, weights=(MODE == "predict"))   # train mode only needs manifest.json
 OUT = os.environ.get("BH_OUT") or ("/kaggle/working" if KAGGLE else os.path.join("train", "nb", "out"))
 os.makedirs(OUT, exist_ok=True)
-print("environment:", "Kaggle" if KAGGLE else "local", "| root:", ROOT, "| outputs:", OUT)
+print("environment:", "Kaggle" if KAGGLE else "local", "| root:", ROOT, "| models:", MODELS, "| outputs:", OUT)
 print("torch", torch.__version__, "| GPUs:", torch.cuda.device_count())
 """)
 
@@ -150,6 +160,8 @@ if MODE == "train":
         P_sum = x if P_sum is None else P_sum + x
     windfix = R.fit_windfix(d)                     # closed-form ridge on the training 00 UTC hours
     np.save(os.path.join(NEW_MODELS, "windfix00.npy"), np.asarray(R.windfix_weights(windfix)))
+    pca_mu, pca_V = R.fit_pca(d, manifest["pca"]["k"])     # PCA of the training WRF fields (no model involved)
+    np.savez(os.path.join(NEW_MODELS, manifest["pca"]["file"]), mu=pca_mu, V=pca_V)
     json.dump(dict(manifest, members=new, smoke=SMOKE), open(os.path.join(NEW_MODELS, "manifest.json"), "w"), indent=1)
 """)
 
@@ -187,6 +199,8 @@ if MODE == "predict":
     W = np.load(os.path.join(MODELS, "windfix00.npy"))
     assert np.allclose(R.windfix_weights(windfix), W, rtol=1e-6, atol=1e-8), "00 UTC fix differs from models/"
     R.use_windfix_weights(windfix, W)
+    if TARGET == "C10":
+        pca_mu, pca_V = R.load_pca(os.path.join(MODELS, manifest["pca"]["file"]))
 """)
 
 md("""
@@ -200,7 +214,37 @@ solo a las 00 UTC, U y V = 0.5 · ensamble + 0.5 · mapa lineal. Al final la hum
 code("""
 P = P_sum / len(members)
 P = R.finish(P, d, windfix, manifest["windfix_alpha"])
-print("test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
+print("C1 test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
+""")
+
+md("""
+## 5b. Proyección PCA (solo `TARGET = "C10"`)
+
+Con los 2935 campos WRF horarios de entrenamiento se calcula, para cada variable, el campo medio por píxel y las
+componentes principales de los campos centrados (2450 píxeles). Cada campo predicho se reemplaza por su proyección
+sobre las 75 primeras: `P_k = mu + (P − mu) · V_k · V_kᵀ`; luego la humedad relativa se recorta a [0, 100]. El código
+es `Proj` de `train/exp/t12_pca.py`, con el que se eligió k = 75 en dos validaciones temporales (junio y mayo:
++0.0019 y +0.0018). No usa etiquetas del test ni del leaderboard.
+
+En modo `predict` se usa la base guardada en `models/pca_k75.npz` (así el resultado no depende de la librería de
+álgebra lineal) y se comprueba que coincide con la base recalculada desde la data oficial.
+""")
+
+code("""
+if TARGET == "C10":
+    fit_mu, fit_V = R.fit_pca(d, manifest["pca"]["k"])
+    if MODE == "train":
+        pca_mu, pca_V = fit_mu, fit_V
+    cos = R.pca_agreement(pca_V, fit_V)
+    print("PCA basis vs recomputed: max|mu diff|", float(np.abs(pca_mu - fit_mu).max()),
+          "| min cos of principal angles", dict(zip(VARS, np.round(cos, 8).tolist())))
+    if min(cos) < 0.999:
+        print("WARNING: the recomputed basis differs from the saved one; the saved basis is used")
+    del fit_mu, fit_V
+    P = R.apply_pca(P, d["tte"], pca_mu, pca_V)
+    print("C10 test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
+else:
+    print("TARGET = C1: no PCA projection")
 """)
 
 md("""
@@ -219,19 +263,19 @@ assert all(checks.values())
 """)
 
 md("""
-## 7. Comparación con la submission C1 original (opcional)
+## 7. Comparación con la submission original (opcional)
 
-Solo si existe el CSV original (`train/exp/out/cands/C1.csv`, en el repositorio de desarrollo). Los pesos en fp16
-producen diferencias muy pequeñas respecto al CSV original, que se generó con los pesos en fp32.
+Solo si existe el CSV original (`train/exp/out/cands/C10.csv` o `C1.csv`, en el repositorio de desarrollo). Los
+pesos en fp16 producen diferencias muy pequeñas respecto al CSV original, que se generó con los pesos en fp32.
 """)
 
 code("""
-C1 = os.path.join("train", "exp", "out", "cands", "C1.csv")
-if os.path.exists(C1) and not SMOKE:
-    cmp = R.compare_csv(SUB, C1)
+REF = os.path.join("train", "exp", "out", "cands", f"{TARGET}.csv")
+if os.path.exists(REF) and not SMOKE:
+    cmp = R.compare_csv(SUB, REF)
     print(json.dumps(cmp, indent=1))
 else:
-    print("C1.csv not available (or smoke run): comparison skipped")
+    print(f"{TARGET}.csv not available (or smoke run): comparison skipped")
 """)
 
 nb = nbf.v4.new_notebook(cells=cells)

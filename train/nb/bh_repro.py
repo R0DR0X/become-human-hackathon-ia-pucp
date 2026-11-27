@@ -1,10 +1,11 @@
-"""Helpers for train/submission_notebook.ipynb (reproduction of submission C1).
+"""Helpers for train/submission_notebook.ipynb (reproduction of submissions C1 and C10 = C1 + PCA projection).
 
 Nothing here re-implements the feature pipeline: training calls train/exp/unet.py as a subprocess with each
 member's stored args, and inference executes the setup part of the same unet.py (data, baseline,
 normalization, features, model class) with those args, cuts the training loop off, loads the saved weights
 and calls unet.py's own `predict` (the pattern of train/exp/t9_infer.py). The 00 UTC wind fix uses
-`wind_map` / `apply_fix` from train/exp/t8_eval.py, the submission writer is train/common.py's.
+`wind_map` / `apply_fix` from train/exp/t8_eval.py, the PCA projection of C10 uses `Proj` from
+train/exp/t12_pca.py, the submission writer is train/common.py's.
 """
 import gc, glob, hashlib, json, os, subprocess, sys, threading, time
 import numpy as np
@@ -12,6 +13,7 @@ import numpy as np
 NORM_KEYS = ("corr", "mu_g", "sd_g", "mu_x", "sd_x")
 CUT_MARKERS = ("\nva_i = np.where(va)[0]\nhist = []", "\nfor ep in range(a.epochs):")
 PARSE_LINE = "a = p.parse_args()"
+PCA_FILE = "pca_k{k}.npz"
 
 
 # ---------------------------------------------------------------- environment
@@ -30,6 +32,24 @@ def find_root():
 
 def on_kaggle():
     return os.path.isdir("/kaggle/input")
+
+
+def find_models(root, weights=True):
+    """Directory with manifest.json (and, if weights, every member's .pt): $BH_MODELS, then the repository's
+    models/, then any attached Kaggle dataset under /kaggle/input. Returned relative to root when inside it."""
+    env = os.environ.get("BH_MODELS")
+    cands = ([env] if env else []) + [os.path.join(root, "models")]
+    cands += sorted(os.path.dirname(p) for p in glob.glob("/kaggle/input/**/manifest.json", recursive=True))
+    for c in cands:
+        mf = os.path.join(c, "manifest.json")
+        if not os.path.isfile(mf):
+            continue
+        if weights and not all(os.path.isfile(os.path.join(c, m["file"])) for m in json.load(open(mf))["members"]):
+            continue
+        rel = os.path.relpath(os.path.abspath(c), os.path.abspath(root))
+        return c if rel.startswith("..") else rel
+    raise FileNotFoundError("models/ with manifest.json" + (" and the member weights" if weights else "") +
+                            " not found (attach the weights dataset on Kaggle)")
 
 
 def setup_paths(root):
@@ -171,6 +191,37 @@ def finish(P, d, fn, alpha):
         P = apply_fix(P, d["tte"], fn(gfs_to_wrf(d["Xte"], d), d["tte"]), alpha)
     P[..., 0] = np.clip(P[..., 0], 0, 100)
     return P
+
+
+# ---------------------------------------------------------------- PCA projection of C10 (t12_pca.py)
+def fit_pca(d, k):
+    """t12_pca.Proj on ALL training WRF fields (space raw, per-pixel centre), as t12_pca.py build did for C10.
+    Returns the centre mu (70,35,4) and the top-k components V (4, 2450, k), float32."""
+    from t12_pca import Proj
+    pr = Proj(d["Ytr"], None, d["ttr"], "raw", "pixel")       # space raw never reads the GFS fields
+    mu, V = pr.mu[0].copy(), np.stack([pr.V[v][:, :k] for v in range(4)])
+    del pr; gc.collect()
+    return mu, V
+
+
+def load_pca(path):
+    z = np.load(path)
+    return z["mu"], z["V"]
+
+
+def apply_pca(P, t, mu, V):
+    """t12_pca.Proj.apply with the given centre and components: every variable P_k = mu + (P - mu) V V^T,
+    then RH clipped to [0, 100]."""
+    from t12_pca import Proj
+    pr = Proj.__new__(Proj)
+    pr.space, pr.center, pr.bias, pr.mu, pr.V = "raw", "pixel", None, mu[None], list(V)
+    return pr.apply(P, None, t, V.shape[2], range(4))
+
+
+def pca_agreement(V1, V2):
+    """Per variable, the smallest cosine of the principal angles between two k-dim bases (1 = same subspace)."""
+    return [float(np.linalg.svd(a.T.astype(np.float64) @ b.astype(np.float64), compute_uv=False).min())
+            for a, b in zip(V1, V2)]
 
 
 # ---------------------------------------------------------------- checks
