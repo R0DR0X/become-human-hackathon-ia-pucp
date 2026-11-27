@@ -1,0 +1,7 @@
+# T10 H1b: EMA horizon. Default W64-family runs (paired baseline readout = --ema 0.999) with extra EMA decays tracked on the same trajectory
+--name T10E_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0 --ema-extra 0.998,0.9995,0.9998 --light
+--name T10E_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0 --split VM --ema-extra 0.998,0.9995,0.9998 --light
+--name T10E_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1 --ema-extra 0.998,0.9995,0.9998 --light
+--name T10E_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1 --split VM --ema-extra 0.998,0.9995,0.9998 --light
+--name T10E_v1_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 2 --ema-extra 0.998,0.9995,0.9998 --light
+--name T10E_vm_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 2 --split VM --ema-extra 0.998,0.9995,0.9998 --light

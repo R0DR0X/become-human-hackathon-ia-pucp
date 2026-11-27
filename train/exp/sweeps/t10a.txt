@@ -1,0 +1,10 @@
+# T10: H2 width 96 and H1 SWA (10 extra epochs at 0.25*lr, uniform end-of-epoch average) vs the W64 family, 2 seeds x V1/VM
+--name T10W96_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 96 --lr 1e-3 --seed 0 --light
+--name T10W96_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 96 --lr 1e-3 --seed 1 --light
+--name T10W96_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 96 --lr 1e-3 --seed 0 --split VM --light
+--name T10W96_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 96 --lr 1e-3 --seed 1 --split VM --light
+--name T10SWA_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0 --swa 10 --light
+--name T10SWA_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1 --swa 10 --light
+--name T10SWA_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0 --split VM --swa 10 --light
+--name T10SWA_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1 --split VM --swa 10 --light
+--name T10B_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1 --split VM --light

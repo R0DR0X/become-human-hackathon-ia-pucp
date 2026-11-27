@@ -41,6 +41,12 @@ p.add_argument("--nolearned", action="store_true", help="disable the free per-pi
 p.add_argument("--clstm", type=int, default=0, help="hidden size of a ConvLSTM over the GFS lag sequence at 3 km (0 = off; Carhuancho 2025 style)")
 p.add_argument("--runctx", action="store_true", help="WRF-run context: GFS at the daily 00 UTC init, mean GFS since init, lead time (WRF restarts daily at 00 UTC)")
 p.add_argument("--wind", action="store_true", help="add flow-dependent terrain channels (Le Toumelin 2024)")
+p.add_argument("--swa", type=int, default=0, help="T10: after the default OneCycle run, train this many extra epochs at a constant LR and "
+               "read out the uniform average of the end-of-epoch weights (SWA, Izmailov 2018; 0 = off)")
+p.add_argument("--swa-lr", type=float, default=0.25, help="T10: constant SWA learning rate as a fraction of --lr")
+p.add_argument("--ema-extra", default="", help="T10: comma-separated extra EMA decays tracked alongside the default EMA "
+               "on the same trajectory; each is scored on validation and its val predictions saved (diagnostic)")
+p.add_argument("--light", action="store_true", help="T10: validation runs only: do not save the test predictions and weights")
 a = p.parse_args()
 
 torch.manual_seed(a.seed); np.random.seed(a.seed)
@@ -350,6 +356,10 @@ if a.nolearned:
     for net in (model, ema):
         net.learned.requires_grad_(False)
 nparams = sum(q.numel() for q in model.parameters())
+ema_x = {}
+if a.ema_extra:                                    # T10 (opt-in): deepcopy consumes no RNG, so the trajectory is unchanged
+    import copy
+    ema_x = {float(x): copy.deepcopy(ema) for x in a.ema_extra.split(",")}
 
 tr_i = np.concatenate([np.where(tr)[0], pseudo_i])
 wts_t = torch.ones(len(tall), device=dev)
@@ -396,6 +406,11 @@ for ep in range(a.epochs):
                 pe.mul_(a.ema).add_(pm.detach(), alpha=1 - a.ema)
             for be, bm in zip(ema.buffers(), model.buffers()):
                 be.copy_(bm)
+            for dx, ex in ema_x.items():
+                for pe, pm in zip(ex.parameters(), model.parameters()):
+                    pe.mul_(dx).add_(pm.detach(), alpha=1 - dx)
+                for be, bm in zip(ex.buffers(), model.buffers()):
+                    be.copy_(bm)
         tot += loss.item() * len(b)
     row = {"ep": ep + 1, "loss": tot / len(perm)}
     if len(va_i) and ((ep + 1) % 5 == 0 or ep + 1 == a.epochs):
@@ -403,14 +418,73 @@ for ep in range(a.epochs):
     hist.append(row)
     print(json.dumps(row), flush=True)
 
+final = ema                                        # network that is scored and saved (default: the EMA)
+swa_info = {}
+if ema_x and len(va_i):
+    swa_info["ema_extra_val"] = {}
+    for dx, ex in ema_x.items():
+        Px = predict(ex, va_i)
+        swa_info["ema_extra_val"][str(dx)] = score(Px, Ytr[va_i], d["ttr"][va_i])[0]
+        np.save(f"{a.out}/{a.name}_ema{dx}_val.npy", Px.astype(np.float16))
+    print("EMA_EXTRA", json.dumps(swa_info["ema_extra_val"]), flush=True)
+if a.swa:
+    # T10 (opt-in): the default run above is untouched; its EMA readout is logged as the paired baseline.
+    import copy
+    if len(va_i):
+        model.eval()
+        swa_info["base_val"] = score(predict(ema, va_i), Ytr[va_i], d["ttr"][va_i])[0]
+        swa_info["raw_val"] = score(predict(model, va_i), Ytr[va_i], d["ttr"][va_i])[0]
+    for g in opt.param_groups:
+        g["lr"] = a.lr * a.swa_lr
+    swa_net = copy.deepcopy(model).eval()
+    for q in swa_net.parameters():
+        q.requires_grad_(False)
+    for ep in range(a.swa):
+        model.train()
+        perm = np.random.permutation(tr_i)
+        tot = 0.0
+        for k in range(0, len(perm), a.bs):
+            b = torch.tensor(perm[k:k + a.bs], device=dev)
+            fine, coarse = make_batch(b, a.noise)
+            target = (Y_t[b] - base_t[b]) / C_t
+            se = ((to_uv(model(fine, coarse), b) - target) ** 2).mean((2, 3))
+            mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
+            loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
+            opt.zero_grad(set_to_none=True); loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            with torch.no_grad():
+                for pe, pm in zip(ema.parameters(), model.parameters()):
+                    pe.mul_(a.ema).add_(pm.detach(), alpha=1 - a.ema)
+                for be, bm in zip(ema.buffers(), model.buffers()):
+                    be.copy_(bm)
+            tot += loss.item() * len(b)
+        with torch.no_grad():                      # uniform running average of the end-of-epoch weights
+            for ps, pm in zip(swa_net.parameters(), model.parameters()):
+                if ep == 0:
+                    ps.copy_(pm.detach())
+                else:
+                    ps.mul_(ep / (ep + 1)).add_(pm.detach(), alpha=1 / (ep + 1))
+            for bs_, bm in zip(swa_net.buffers(), model.buffers()):
+                bs_.copy_(bm)
+        row = {"ep": a.epochs + ep + 1, "loss": tot / len(perm), "lr": a.lr * a.swa_lr}
+        if len(va_i) and ((ep + 1) % 5 == 0 or ep + 1 == a.swa):
+            row["val"] = score(predict(ema, va_i), Ytr[va_i], d["ttr"][va_i])[0]
+            row["swa_val"] = score(predict(swa_net, va_i), Ytr[va_i], d["ttr"][va_i])[0]
+        hist.append(row)
+        print(json.dumps(row), flush=True)
+    final = swa_net
+
 res = {"name": a.name, "args": vars(a), "params": nparams, "minutes": (time.time() - t0) / 60, "hist": hist}
+res.update(swa_info)
 if len(va_i):
-    Pva = predict(ema, va_i)
+    Pva = predict(final, va_i)
     s, r = score(Pva, Ytr[va_i], d["ttr"][va_i])
     res.update(val_score=s, val_rmse={k: float(v) for k, v in r.items()})
     np.save(f"{a.out}/{a.name}_val.npy", Pva.astype(np.float16))
-Pte = predict(ema, np.arange(ntr, len(tall)))
-np.save(f"{a.out}/{a.name}_test.npy", Pte.astype(np.float16))
-torch.save(ema.state_dict(), f"{a.out}/{a.name}.pt")
+if not a.light:
+    Pte = predict(final, np.arange(ntr, len(tall)))
+    np.save(f"{a.out}/{a.name}_test.npy", Pte.astype(np.float16))
+    torch.save(final.state_dict(), f"{a.out}/{a.name}.pt")
 json.dump(res, open(f"{a.out}/{a.name}.json", "w"), indent=1)
 print("RESULT", json.dumps({k: res.get(k) for k in ("name", "val_score", "val_rmse", "params", "minutes")}), flush=True)
