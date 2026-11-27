@@ -1,0 +1,5 @@
+# T13 family A, capacity/budget variant (fa1 underfits: EMA val still rising steeply at epoch 40, train loss 0.30)
+--name FA2_v1_s0 --split V1 --seed 0 --width 128 --dec 4 --epochs 80 --light
+--name FA2_vm_s0 --split VM --seed 0 --width 128 --dec 4 --epochs 80 --light
+--name FA2_v1_s1 --split V1 --seed 1 --width 128 --dec 4 --epochs 80 --light
+--name FA2_vm_s1 --split VM --seed 1 --width 128 --dec 4 --epochs 80 --light

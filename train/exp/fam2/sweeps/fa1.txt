@@ -1,0 +1,5 @@
+# T13 family A (starter-style, anomaly vs hour climatology), 2 seeds x V1/VM, validation only
+--name FA_v1_s0 --split V1 --seed 0 --light
+--name FA_vm_s0 --split VM --seed 0 --light
+--name FA_v1_s1 --split V1 --seed 1 --light
+--name FA_vm_s1 --split VM --seed 1 --light
