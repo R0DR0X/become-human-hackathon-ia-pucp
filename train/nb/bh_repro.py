@@ -1,0 +1,199 @@
+"""Helpers for train/submission_notebook.ipynb (reproduction of submission C1).
+
+Nothing here re-implements the feature pipeline: training calls train/exp/unet.py as a subprocess with each
+member's stored args, and inference executes the setup part of the same unet.py (data, baseline,
+normalization, features, model class) with those args, cuts the training loop off, loads the saved weights
+and calls unet.py's own `predict` (the pattern of train/exp/t9_infer.py). The 00 UTC wind fix uses
+`wind_map` / `apply_fix` from train/exp/t8_eval.py, the submission writer is train/common.py's.
+"""
+import gc, glob, hashlib, json, os, subprocess, sys, threading, time
+import numpy as np
+
+NORM_KEYS = ("corr", "mu_g", "sd_g", "mu_x", "sd_x")
+CUT_MARKERS = ("\nva_i = np.where(va)[0]\nhist = []", "\nfor ep in range(a.epochs):")
+PARSE_LINE = "a = p.parse_args()"
+
+
+# ---------------------------------------------------------------- environment
+def find_root():
+    """Repository root = first directory that holds train/common.py and train/exp/unet.py.
+    Local: the current directory or its parents (works from the repo root or from train/).
+    Kaggle: /kaggle/working/bh (code written by the push bootstrap) or a dataset under /kaggle/input."""
+    here = os.path.abspath(os.getcwd())
+    cands = [here, os.path.dirname(here), os.path.dirname(os.path.dirname(here)), "/kaggle/working/bh"]
+    cands += sorted(os.path.dirname(os.path.dirname(p)) for p in glob.glob("/kaggle/input/**/train/common.py", recursive=True))
+    for c in cands:
+        if os.path.isfile(os.path.join(c, "train", "common.py")) and os.path.isfile(os.path.join(c, "train", "exp", "unet.py")):
+            return c
+    raise FileNotFoundError("repository root with train/common.py and train/exp/unet.py not found")
+
+
+def on_kaggle():
+    return os.path.isdir("/kaggle/input")
+
+
+def setup_paths(root):
+    for sub in ("train", os.path.join("train", "exp"), os.path.join("train", "nb")):
+        p = os.path.join(root, sub)
+        if p not in sys.path:
+            sys.path.insert(0, p)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- members
+def variant(args):
+    """Members share normalization statistics when they share the GFS base (thermo or plain)."""
+    return "thermo" if args.get("thermo") else "plain"
+
+
+def member_cli(root, args, out_dir, epochs=None):
+    """Command line of train/exp/unet.py for a member, rebuilt from its stored (parsed) args."""
+    src = open(os.path.join(root, "train", "exp", "unet.py")).read()
+    cmd = [sys.executable, os.path.join(root, "train", "exp", "unet.py"), "--out", out_dir]
+    for k, v in args.items():
+        if k == "out" or v is None or v is False or v == "":
+            continue
+        if k == "epochs" and epochs is not None:
+            v = epochs
+        opt = "--" + k.replace("_", "-")
+        assert f'"{opt}"' in src, f"unet.py has no option {opt}"
+        cmd += [opt] if v is True else [f"{opt}={v}"]
+    return cmd
+
+
+def train_members(root, members, out_dir, epochs=None, log=print):
+    """Train members with unet.py, one queue per GPU in parallel (longest jobs first). Returns {name: exit code}."""
+    import torch
+    ngpu = max(1, torch.cuda.device_count())
+    order = sorted(members, key=lambda m: -m.get("minutes_t4", 0))
+    queues = [[] for _ in range(ngpu)]
+    load = [0.0] * ngpu
+    for m in order:                                   # greedy balance by the T4 minutes of the original run
+        g = int(np.argmin(load)); queues[g].append(m); load[g] += m.get("minutes_t4", 1)
+    codes, lock = {}, threading.Lock()
+    os.makedirs(out_dir, exist_ok=True)
+
+    def run(gpu, q):
+        for m in q:
+            cmd = member_cli(root, m["args"], out_dir, epochs)
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
+            t0 = time.time()
+            with open(os.path.join(out_dir, f"{m['name']}.log"), "w") as fh:
+                rc = subprocess.run(cmd, cwd=root, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
+            with lock:
+                codes[m["name"]] = rc
+                log(f"[gpu{gpu}] {m['name']}: exit {rc} ({(time.time() - t0) / 60:.1f} min)")
+
+    ts = [threading.Thread(target=run, args=(g, q)) for g, q in enumerate(queues) if q]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    return codes
+
+
+def export_fp16(src_pt, dst_pt):
+    """Save a unet.py EMA state dict in float16 (half the size; inference casts back to float32)."""
+    import torch
+    sd = torch.load(src_pt, map_location="cpu")
+    torch.save({k: (v.half() if v.is_floating_point() else v) for k, v in sd.items()}, dst_pt)
+    return sha256(dst_pt)
+
+
+# ---------------------------------------------------------------- inference with the exact unet.py pipeline
+def build_pipeline(root, args, out_dir):
+    """Execute the setup part of train/exp/unet.py with the member's args; returns its namespace."""
+    path = os.path.join(root, "train", "exp", "unet.py")
+    src = open(path).read()
+    cut = next((src.index(m) for m in CUT_MARKERS if m in src), None)
+    assert cut is not None, "training-loop marker not found in unet.py"
+    head = src[:cut]
+    assert head.count(PARSE_LINE) == 1, "unet.py argument parsing changed"
+    head = head.replace(PARSE_LINE, "a = p.parse_args(['--name', _ARGS['name']])\n"
+                                    "for _k, _v in _ARGS.items(): setattr(a, _k, _v)\na.out = _OUTDIR")
+    g = {"__name__": "unet_pipeline", "__file__": path, "_ARGS": dict(args), "_OUTDIR": out_dir}
+    exec(compile(head, path, "exec"), g)
+    return g
+
+
+def norm_stats(g):
+    return {k: np.asarray(g[k], np.float32) for k in NORM_KEYS}
+
+
+def predict_member(root, args, weights, out_dir, ref_norm=None):
+    """Test-period prediction (n_test,70,35,4) float32 of one member from its (fp16) weights.
+    If ref_norm is given, the normalization recomputed from the official training data must match it."""
+    import torch
+    g = build_pipeline(root, args, out_dir)
+    if ref_norm is not None:
+        for k in NORM_KEYS:
+            assert np.allclose(g[k], ref_norm[k], rtol=1e-5, atol=1e-5), f"{args['name']}: normalization {k} differs from models/"
+    sd = torch.load(weights, map_location="cpu")
+    g["ema"].load_state_dict({k: (v.float() if v.is_floating_point() else v) for k, v in sd.items()})
+    g["ema"].eval()
+    ntr, nall = g["ntr"], len(g["tall"])
+    P = g["predict"](g["ema"], np.arange(ntr, nall))
+    stats = norm_stats(g)
+    g.clear(); del g; gc.collect()
+    # unet.py stores each member's test prediction in float16 (<name>_test.npy) and C1 averaged those files
+    return P.astype(np.float16).astype(np.float32), stats
+
+
+# ---------------------------------------------------------------- 00 UTC wind fix (t8_eval.py)
+def fit_windfix(d):
+    """Per-pixel linear map of WRF U,V on interpolated GFS U,V fitted on ALL training 00 UTC hours (t8_build.py)."""
+    from common import gfs_to_wrf
+    from t8_eval import wind_map
+    fn = wind_map(gfs_to_wrf(d["Xtr"], d), d["ttr"], d["Ytr"], np.ones(len(d["ttr"]), bool), (0,))
+    return fn
+
+
+def windfix_weights(fn):
+    return fn.__closure__[fn.__code__.co_freevars.index("W")].cell_contents
+
+
+def use_windfix_weights(fn, W):
+    """Make the fitted t8_eval predictor use the given (saved) coefficients."""
+    fn.__closure__[fn.__code__.co_freevars.index("W")].cell_contents = W
+    return fn
+
+
+def finish(P, d, fn, alpha):
+    """Apply the 00 UTC fix blend and clip RH exactly as t8_build.py did for C1."""
+    from common import gfs_to_wrf
+    from t8_eval import apply_fix
+    if alpha:
+        P = apply_fix(P, d["tte"], fn(gfs_to_wrf(d["Xte"], d), d["tte"]), alpha)
+    P[..., 0] = np.clip(P[..., 0], 0, 100)
+    return P
+
+
+# ---------------------------------------------------------------- checks
+def check_submission(path):
+    import pandas as pd
+    from common import find
+    s, c = pd.read_csv(find("sample_submission.csv")), pd.read_csv(path)
+    return {"columns": list(c.columns) == list(s.columns), "rows": len(c) == len(s),
+            "ids": bool(len(c) == len(s) and (c["id"].values == s["id"].values).all()),
+            "no_nan": not c.isna().any().any()}
+
+
+def compare_csv(path, ref):
+    """Same ids/columns/rows, plus max and mean |difference| per variable."""
+    import pandas as pd
+    a, b = pd.read_csv(path), pd.read_csv(ref)
+    out = {"columns": list(a.columns) == list(b.columns), "rows": (len(a), len(b)),
+           "ids": bool(len(a) == len(b) and (a["id"].values == b["id"].values).all())}
+    for v in ("RH", "T", "U", "V"):
+        dif = np.abs(a[v].values - b[v].values)
+        out[v] = {"max": float(dif.max()), "mean": float(dif.mean()), "share_nonzero": float((dif > 5e-4).mean())}
+    return out
+
+
+def load_manifest(models_dir):
+    return json.load(open(os.path.join(models_dir, "manifest.json")))
