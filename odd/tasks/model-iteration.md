@@ -11,6 +11,9 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 - S4: The official metric is `1 − ¼·Σ RMSE_v / C_v`, with C = (25.360, 2.0652, 2.6776, 2.0876) for RH, T, U, V, scored at 00, 03, …, 21 UTC.
 - S6: "vamos con los dos pre y de cero dale hazme feliz podemos tener dos maquinas tranqui" (run both a pretrained-weights track and a from-scratch track, on two machines in parallel)
 - S5 (template rules): train only on official competition data; a reproducible `train/submission_notebook.ipynb` with fixed seeds and relative paths; weights in `models/`.
+- S7: "todo el objetivo es llegar a 52 ahorita y para diciembre el 7" (public LB ≥ 0.52 now; deliverables finished by Dec 7).
+- S8: "si pues a las 7 que se habilitan los demas usos hay que administrar esos 10 usos" (10 Kaggle submissions per UTC day, reset 00:00 UTC = 19:00 Peru; spend them deliberately).
+- S9: "ya pues mejora y gastemos esas 2 despues sigamos mejorando tratando de subir con esas ultimas 2 dal" (of the 4 slots left until 2026-11-28 00:00 UTC: improve, submit 2, keep improving, submit the last 2).
 
 ## Tasks
 
@@ -23,6 +26,8 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 | T5 | S1 | Ensemble and blend, then a Kaggle submission | inline | |
 | T6 | S5 | `submission_notebook.ipynb` reproducible, plus weights | inline | |
 | T7 | S1,S6 | Tabular track on a second Colab machine: LightGBM (from scratch) and TabPFN-2.5 (pretrained) residual models with the same output format as unet.py | worker | |
+| T8 | S7,S8,S9 | Batch 1: measure on V1 and VM (a) pseudo-label members added to the ens20 ensemble, (b) per-pixel linear wind fix at 00 UTC, (c) 2 full-data ConvLSTM members; build the 2 best candidate CSVs; the parent submits | worker + Kaggle | done (see L28) |
+| T9 | S7,S9 | Batch 2: diagnose where the V1/VM ensemble error lives (bias vs variance per hour/pixel/variable, drift by date, train/test periods), find a lever worth ≥ +0.003 on both folds, train it on Kaggle/Colab, build the last 2 candidates before 2026-11-28 00:00 UTC; the parent submits | worker + Kaggle/Colab | |
 
 ## Log
 
@@ -65,6 +70,11 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 - L21: The thesis confirms daily 24 h cold starts at 00 UTC (`run_hours=24`, `start_hour=00`, `restart=.false.`), Nov 8 2023–Aug 6 2024, hourly GFS boundary forcing, default 'tropical' physics. The thesis's best ConvLSTM ≈ 0.43 in our metric (we are at ~0.47). At 00 UTC, a per-pixel linear map beats the U-Net for wind (r U 0.100 / V 0.092 vs 0.128 / 0.125), but 00 UTC is only 1/8 of scored hours (~+0.002); kept as a final tweak.
 - L22: ConvLSTM (clstm 32) results: CL_v1 0.4623, CL_vm 0.4151 (≈ +0.002 on both folds, within noise; possible ensemble member); long sequence CLL_v1 0.4512, CLL_vm 0.4113 (worse).
 - L23 [BUG fixed]: /tmp is a RAM-backed tmpfs (3.7 GB). Kaggle/Colab download dirs from mktemp were never deleted, so /tmp filled up ("Disk quota exceeded") and took RAM from the laptop. Cleaned only this session's files (kept the ens20 submission files). kaggle_run.sh, kaggle_wait.sh and colab_bg.sh now delete their temp dirs/tarballs on exit. Only A_lag3_bias.json was corrupted and was removed; the ens20 members were verified intact.
+- L24: Submissions of 2026-11-27 (UTC day; mafi was suspended, so they went out at 03:39 UTC instead of 00:01): sub_ens20 **0.49643** (best; #16/34), probes RH 0.23133, T 0.23626, U 0.16620 (Σ gain vs climatology RH −0.54, T −0.56, U −0.28, V −0.22, total −1.60; leader total ≈ −1.69), wind shrink α=0.8 0.49393, α=0.6 0.48257 (fit optimum α≈0.96, no gain; shrink rejected). 6 of 10 slots used; 4 left until 2026-11-28 00:00 UTC. Leaderboard top: SciTeX 0.51938, wslm 0.51464, NoTeX 0.50912.
+- L25: Work moved from mafi to rodrigo's PC: `~/become-human-hackathon-ia-pucp` (rsync of the whole tree without .venv; new .venv with Python 3.14 and the mafi freeze, torch 2.15.0+cpu; Kaggle token at ~/.kaggle/access_token; Colab CLI authenticated with oauth2). The mafi session is idle with no jobs and must not be used for submissions. Commit 150127a carries the mafi session's uncommitted work. The old `~/hackathon-ia-pucp` has a corrupted git object and is not used.
+- L26 (user, 2026-11-26 Peru): "ya trae todo lo que se estaba haciendo ahi aqui y para continuar desde aqui todo el objetivo es llegar a 52 ahorita y para diciembre el 7" → S7. Also: "obvio seguimos corriendo en kaggle y colab no seas pendeibis" (compute stays on Kaggle/Colab; this PC only orchestrates).
+- L27 (user): "si pues a las 7 que se habilitan los demas usos hay que administrar esos 10 usos" → S8. Then: "ya pues mejora y gastemos esas 2 despues sigamos mejorando tratando de subir con esas ultimas 2 dal" → S9, T8, T9. Decision: the parent alone submits; workers prepare CSVs with local V1/VM scores. Rationale for 0.52: the leaderboard shows 0.519 is reachable (SciTeX on day 1), so the "structural ceiling" in L18 is not accepted as final; the only proven single-model lever not yet in the ensemble is pseudo-label training (+0.008, L-sweep notes).
+- L28 (T8): Validation vs plain ensembles (V1 15 members 0.47416, VM 6 members 0.41669): pseudo-label members P_v1/P_s1/P_s2 lower V1 (−0.0002 to −0.0003; no VM twin) → dropped; 00 UTC per-pixel linear U/V fix blended 50/50 +0.0003/+0.0002; ConvLSTM member +0.0002/+0.0005; both +0.0005/+0.0007. New full ConvLSTM members FCL_s0/s1 (Kaggle bh-clstmfull, ~14.5 min each). Submitted 2026-11-27 ~05:00 UTC: **C1** (ens20 + 00 UTC fix) **0.49650** (new best, +0.00007, noise), **C2** (C1 + FCL_s0/s1) 0.49622. 2 slots left until 2026-11-28 00:00 UTC. Conclusion: small tweaks are exhausted; 0.52 needs a lever an order of magnitude bigger.
 
 ## Research-backed plan (T3)
 
