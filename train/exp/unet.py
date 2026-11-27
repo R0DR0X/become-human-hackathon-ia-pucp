@@ -47,7 +47,13 @@ p.add_argument("--swa-lr", type=float, default=0.25, help="T10: constant SWA lea
 p.add_argument("--ema-extra", default="", help="T10: comma-separated extra EMA decays tracked alongside the default EMA "
                "on the same trajectory; each is scored on validation and its val predictions saved (diagnostic)")
 p.add_argument("--light", action="store_true", help="T10: validation runs only: do not save the test predictions and weights")
+p.add_argument("--hourembed", type=int, default=0, help="T14: dimension of a learned 24-hour embedding that FiLM-modulates "
+               "(zero-initialised scale and shift) the output of every U-Net block (0 = off)")
+p.add_argument("--xbias", type=int, default=0, help="T14: cross-fitted bias: split the training days into K contiguous date "
+               "blocks; each block's target and bias channel use the hour/cell bias of the other blocks; validation and "
+               "test keep the full-training bias (0 = off; needs --target bias)")
 a = p.parse_args()
+assert a.xbias == 0 or (a.xbias > 1 and a.target == "bias"), "--xbias needs K >= 2 and --target bias"
 
 torch.manual_seed(a.seed); np.random.seed(a.seed)
 dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -123,6 +129,22 @@ if a.target == "bias":
     _h = hours(d["ttr"]); _w = sw if a.shiftbias else np.ones(ntr, np.float32)
     corr = np.stack([np.average((Ytr - G_tr)[tr & (_h == k)], axis=0, weights=_w[tr & (_h == k)]) for k in range(24)])
     base = Gall + corr[hall]
+    if a.xbias:
+        # T14 (opt-in): block b of training days gets the bias of the other blocks; every other sample keeps `corr`
+        _R = Ytr - G_tr
+        _days = np.array([k[:8] for k in d["ttr"]])
+        blk = np.full(len(tall), a.xbias, np.int64)
+        for b_, chunk in enumerate(np.array_split(np.unique(_days[tr]), a.xbias)):
+            blk[:ntr][tr & np.isin(_days, chunk)] = b_
+        _bt = blk[:ntr]
+        corr_all = np.concatenate([np.stack([np.stack([np.average(_R[tr & (_h == k) & (_bt != b_)], axis=0,
+                                                                    weights=_w[tr & (_h == k) & (_bt != b_)])
+                                                         for k in range(24)]) for b_ in range(a.xbias)]),
+                                   corr[None]]).astype(np.float32)                 # (K+1,24,70,35,4)
+        base = Gall + corr_all[blk, hall]
+        print("xbias blocks", np.bincount(blk[:ntr][tr]).tolist(), "rms(block bias - full bias)",
+              np.sqrt(((corr_all[:-1] - corr[None]) ** 2).mean((0, 1, 2, 3))).round(3).tolist(), flush=True)
+        del _R
 elif a.target == "mos":
     # Per-pixel ridge MOS of the residual Y - G, so the offset scales with the GFS state (not a fixed wet-season mean).
     # Features per variable: its own GFS lags -1,0,+1 (U and V jointly), the hour/cell mean bias, hour harmonics, 1.
@@ -164,6 +186,8 @@ mu_x = Xall[:ntr][tr].mean((0, 1, 2)); sd_x = Xall[:ntr][tr].std((0, 1, 2))
 Gn = (Gall - mu_g) / sd_g
 Xn = (Xall - mu_x) / sd_x
 corr_n = corr / C.astype(np.float32)               # (24,70,35,4)
+if a.xbias:
+    corr_n = corr_all.reshape((-1,) + corr.shape[1:]) / C.astype(np.float32)   # ((K+1)*24,70,35,4), key blk*24+hour
 
 # static fine-grid channels
 dem = d["dem"]
@@ -234,6 +258,8 @@ Y_t = T(Yfull).permute(0, 3, 1, 2)
 del Yfull
 idx_t = torch.tensor(idx, device=dev)
 h_t = torch.tensor(hall, device=dev)
+if a.xbias:
+    hk_t = torch.tensor(blk * 24 + hall, device=dev)   # T14: row of corr_t for each sample
 L = len(lags)
 UV_t = T(Gall[..., 2:]).permute(0, 3, 1, 2)           # raw GFS U,V on the WRF grid
 slope_t, aspect_t = T(slope)[None], T(aspect)[None]
@@ -257,7 +283,7 @@ def make_batch(ii, noise=0.0):
         g = g + noise * torch.randn_like(g); x = x + noise * torch.randn_like(x)
     ang = 2 * np.pi * h_t[ii].float() / 24
     hh = torch.stack([torch.sin(ang), torch.cos(ang)], 1)[..., None, None]
-    parts = [g, corr_t[h_t[ii]], S_t.expand(B, -1, -1, -1), hh.expand(B, 2, 70, 35)]
+    parts = [g, corr_t[(hk_t if a.xbias else h_t)[ii]], S_t.expand(B, -1, -1, -1), hh.expand(B, 2, 70, 35)]
     if a.wind:
         uv = UV_t[ii]
         spd = torch.sqrt(uv[:, 0] ** 2 + uv[:, 1] ** 2 + 1e-6)
@@ -317,7 +343,7 @@ class ConvLSTM(nn.Module):
 
 
 class UNet(nn.Module):
-    def __init__(s, cfine, ccoarse, w, p, nstatic=8, hid=0):
+    def __init__(s, cfine, ccoarse, w, p, nstatic=8, hid=0, hemb=0):
         super().__init__()
         s.clstm = ConvLSTM(hid) if hid else None
         s.coarse = nn.Sequential(nn.Conv2d(ccoarse, w, 3, padding=1), nn.GELU(),
@@ -332,24 +358,45 @@ class UNet(nn.Module):
         s.u1, s.d1 = nn.ConvTranspose2d(2 * w, w, 2, 2), Block(2 * w, w, p)
         s.head = nn.Conv2d(w, 4, 1)
         nn.init.zeros_(s.head.weight); nn.init.zeros_(s.head.bias)
+        s.hemb = None
+        if hemb:                                       # T14 (opt-in): created last, so the other weights init as before
+            s.hemb = nn.Embedding(24, hemb)
+            s.film = nn.ModuleList([nn.Linear(hemb, 2 * c) for c in (w, 2 * w, 4 * w, 8 * w, 4 * w, 2 * w, w)])
+            for l_ in s.film:
+                nn.init.zeros_(l_.weight); nn.init.zeros_(l_.bias)
 
-    def forward(s, fine, coarse):
+    def fm(s, x, k, e):
+        """T14: FiLM of block output k by the hour embedding e (identity when off or at init)."""
+        if e is None:
+            return x
+        g, b = s.film[k](e).chunk(2, 1)
+        return x * (1 + g[:, :, None, None]) + b[:, :, None, None]
+
+    def forward(s, fine, coarse, hr=None):
         B = fine.shape[0]
         c = F.grid_sample(s.coarse(coarse), GRID.expand(B, -1, -1, -1), align_corners=True)
         extra = [s.clstm(fine[:, :4 * L])] if s.clstm is not None else []
         x = torch.cat([fine, c, s.learned.expand(B, -1, -1, -1)] + extra, 1)
         x = F.pad(x, (0, 5, 0, 2), mode="replicate")          # 70x35 -> 72x40
-        e1 = s.e1(x); e2 = s.e2(F.max_pool2d(e1, 2)); e3 = s.e3(F.max_pool2d(e2, 2))
-        m = s.mid(F.max_pool2d(e3, 2))
-        y = s.d3(torch.cat([s.u3(m), e3], 1))
-        y = s.d2(torch.cat([s.u2(y), e2], 1))
-        y = s.d1(torch.cat([s.u1(y), e1], 1))
+        if s.hemb is None:
+            e1 = s.e1(x); e2 = s.e2(F.max_pool2d(e1, 2)); e3 = s.e3(F.max_pool2d(e2, 2))
+            m = s.mid(F.max_pool2d(e3, 2))
+            y = s.d3(torch.cat([s.u3(m), e3], 1))
+            y = s.d2(torch.cat([s.u2(y), e2], 1))
+            y = s.d1(torch.cat([s.u1(y), e1], 1))
+            return s.head(y)[:, :, :70, :35]
+        e = s.hemb(hr)
+        e1 = s.fm(s.e1(x), 0, e); e2 = s.fm(s.e2(F.max_pool2d(e1, 2)), 1, e); e3 = s.fm(s.e3(F.max_pool2d(e2, 2)), 2, e)
+        m = s.fm(s.mid(F.max_pool2d(e3, 2)), 3, e)
+        y = s.fm(s.d3(torch.cat([s.u3(m), e3], 1)), 4, e)
+        y = s.fm(s.d2(torch.cat([s.u2(y), e2], 1)), 5, e)
+        y = s.fm(s.d1(torch.cat([s.u1(y), e1], 1)), 6, e)
         return s.head(y)[:, :, :70, :35]
 
 
 cfine = 4 * L * (3 if a.doury else 1) + 4 + static.shape[0] + 2 + NW
-model = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm).to(dev)
-ema = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
+model = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm, hemb=a.hourembed).to(dev)
+ema = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm, hemb=a.hourembed).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
 for q in ema.parameters():
     q.requires_grad_(False)
 if a.nolearned:
@@ -378,7 +425,7 @@ def predict(net, ii):
     for k in range(0, len(ii), 64):
         b = torch.tensor(ii[k:k + 64], device=dev)
         fine, coarse = make_batch(b)
-        r = to_uv(net(fine, coarse), b) * C_t
+        r = to_uv(net(fine, coarse, hr=h_t[b]), b) * C_t
         out.append((base_t[b] + r).permute(0, 2, 3, 1).cpu().numpy())
     P = np.concatenate(out)
     P[..., 0] = np.clip(P[..., 0], 0, 100)
@@ -395,7 +442,7 @@ for ep in range(a.epochs):
         b = torch.tensor(perm[k:k + a.bs], device=dev)
         fine, coarse = make_batch(b, a.noise)
         target = (Y_t[b] - base_t[b]) / C_t
-        se = ((to_uv(model(fine, coarse), b) - target) ** 2).mean((2, 3))          # (B,4), already divided by C
+        se = ((to_uv(model(fine, coarse, hr=h_t[b]), b) - target) ** 2).mean((2, 3))   # (B,4), already divided by C
         mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
         loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
         opt.zero_grad(set_to_none=True); loss.backward()
@@ -447,7 +494,7 @@ if a.swa:
             b = torch.tensor(perm[k:k + a.bs], device=dev)
             fine, coarse = make_batch(b, a.noise)
             target = (Y_t[b] - base_t[b]) / C_t
-            se = ((to_uv(model(fine, coarse), b) - target) ** 2).mean((2, 3))
+            se = ((to_uv(model(fine, coarse, hr=h_t[b]), b) - target) ** 2).mean((2, 3))
             mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
             loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
             opt.zero_grad(set_to_none=True); loss.backward()
