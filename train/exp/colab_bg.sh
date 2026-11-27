@@ -34,6 +34,6 @@ while :; do
 done
 X 'print(open("/content/sweep.log").read())' 120 | grep -E "### |RESULT|Error|Traceback" > "/tmp/${S}_sweep.log"
 mkdir -p train/exp/out
-timeout 600 colab "${A[@]}" download -s "$S" "/content/${S}_out.tgz" "/tmp/${S}_out.tgz" && tar xzf "/tmp/${S}_out.tgz" -C train/exp
+timeout 600 colab "${A[@]}" download -s "$S" "/content/${S}_out.tgz" "/tmp/${S}_out.tgz" && tar xzf "/tmp/${S}_out.tgz" -C train/exp; rm -f "/tmp/${S}_out.tgz"
 cat "/tmp/${S}_sweep.log"
 [ "${KEEP:-0}" = 1 ] || colab "${A[@]}" stop -s "$S"

@@ -38,6 +38,8 @@ p.add_argument("--thermo", action="store_true", help="dewpoint-based RH/T adjust
 p.add_argument("--hdiff", action="store_true", help="add DEM minus GFS-box-mean DEM (model altitude error, MeteoSwiss HDIFF)")
 p.add_argument("--doury", action="store_true", help="two-step input standardization: per-map anomaly + domain mean/std channels")
 p.add_argument("--nolearned", action="store_true", help="disable the free per-pixel learned static embedding")
+p.add_argument("--clstm", type=int, default=0, help="hidden size of a ConvLSTM over the GFS lag sequence at 3 km (0 = off; Carhuancho 2025 style)")
+p.add_argument("--runctx", action="store_true", help="WRF-run context: GFS at the daily 00 UTC init, mean GFS since init, lead time (WRF restarts daily at 00 UTC)")
 p.add_argument("--wind", action="store_true", help="add flow-dependent terrain channels (Le Toumelin 2024)")
 a = p.parse_args()
 
@@ -184,6 +186,23 @@ if a.daily:
     Dg = np.zeros_like(Gn); Dx = np.zeros_like(Xn)
     for j in range(24):
         Dg += Gn[idx24[:, j]] / 24; Dx += Xn[idx24[:, j]] / 24
+if a.runctx:
+    import pandas as pd
+    def run_context(times, offset):
+        """Index of the 00 UTC init sample of the same day and the list of samples since init (consecutive, same day)."""
+        ts = pd.to_datetime(times, format="%Y%m%d%H")
+        pos = {k: i for i, k in enumerate(ts)}
+        init = np.empty(len(ts), np.int64); members = []
+        for i, k in enumerate(ts):
+            day0 = k.normalize()
+            j = next((pos[day0 + pd.Timedelta(hours=q)] for q in range(0, k.hour + 1) if day0 + pd.Timedelta(hours=q) in pos), i)
+            init[i] = j + offset
+            members.append([pos[day0 + pd.Timedelta(hours=q)] + offset for q in range(0, k.hour + 1) if day0 + pd.Timedelta(hours=q) in pos])
+        return init, members
+    i1, m1 = run_context(d["ttr"], 0); i2, m2 = run_context(d["tte"], ntr)
+    init_idx = np.concatenate([i1, i2]); members = m1 + m2
+    Rg = np.stack([Gn[m].mean(0) for m in members]).astype(np.float32)       # mean normalized GFS since init (N,70,35,4)
+    lead = (hall / 23.0).astype(np.float32)
 T = lambda z: torch.tensor(np.ascontiguousarray(z), dtype=torch.float32, device=dev)
 Gn_t = T(Gn).permute(0, 3, 1, 2)                   # (N,4,70,35)
 Xn_t = T(Xn).permute(0, 3, 1, 2)                   # (N,4,17,13)
@@ -212,8 +231,10 @@ h_t = torch.tensor(hall, device=dev)
 L = len(lags)
 UV_t = T(Gall[..., 2:]).permute(0, 3, 1, 2)           # raw GFS U,V on the WRF grid
 slope_t, aspect_t = T(slope)[None], T(aspect)[None]
-NW = (4 if a.wind else 0) + (4 if a.daily else 0)
-NC = 4 if a.daily else 0
+NW = (4 if a.wind else 0) + (4 if a.daily else 0) + (9 if a.runctx else 0)
+NC = (4 if a.daily else 0) + (4 if a.runctx else 0)
+if a.runctx:
+    Rg_t = T(Rg).permute(0, 3, 1, 2); init_t = torch.tensor(init_idx, device=dev); lead_t = T(lead)
 if a.daily:
     Dg_t = T(Dg).permute(0, 3, 1, 2); Dx_t = T(Dx).permute(0, 3, 1, 2)
 
@@ -240,8 +261,12 @@ def make_batch(ii, noise=0.0):
         parts.append(torch.stack([spd / 3, alpha * 3, torch.sin(rel) * slope_t * 3, torch.cos(rel) * slope_t * 3], 1))
     if a.daily:
         parts.append(Dg_t[ii])
+    cextra = [Dx_t[ii]] if a.daily else []
+    if a.runctx:
+        parts += [Gn_t[init_t[ii]], Rg_t[ii], lead_t[ii][:, None, None, None].expand(B, 1, 70, 35)]
+        cextra.append(Xn_t[init_t[ii]])
     fine = torch.cat(parts, 1)
-    coarse = torch.cat([x, hh.expand(B, 2, 17, 13)] + ([Dx_t[ii]] if a.daily else []), 1)
+    coarse = torch.cat([x, hh.expand(B, 2, 17, 13)] + cextra, 1)
     return fine, coarse
 
 
@@ -268,14 +293,32 @@ class Block(nn.Module):
         return s.net(x) + s.skip(x)
 
 
-class UNet(nn.Module):
-    def __init__(s, cfine, ccoarse, w, p, nstatic=8):
+class ConvLSTM(nn.Module):
+    """ConvLSTM over the lag sequence: input (B, 4*L, H, W) lag-major, returns the last hidden state (B, hid, H, W)."""
+    def __init__(s, hid):
         super().__init__()
+        s.hid = hid
+        s.conv = nn.Conv2d(4 + hid, 4 * hid, 3, padding=1)
+
+    def forward(s, seq):
+        B, _, H, W = seq.shape
+        h = seq.new_zeros(B, s.hid, H, W); c = torch.zeros_like(h)
+        for j in range(seq.shape[1] // 4):
+            i, f, o, g = torch.chunk(s.conv(torch.cat([seq[:, 4 * j:4 * j + 4], h], 1)), 4, 1)
+            c = torch.sigmoid(f) * c + torch.sigmoid(i) * torch.tanh(g)
+            h = torch.sigmoid(o) * torch.tanh(c)
+        return h
+
+
+class UNet(nn.Module):
+    def __init__(s, cfine, ccoarse, w, p, nstatic=8, hid=0):
+        super().__init__()
+        s.clstm = ConvLSTM(hid) if hid else None
         s.coarse = nn.Sequential(nn.Conv2d(ccoarse, w, 3, padding=1), nn.GELU(),
                                  nn.Conv2d(w, w, 3, padding=1), nn.GELU(),
                                  nn.Conv2d(w, w, 3, padding=1), nn.GELU())
         s.learned = nn.Parameter(torch.zeros(1, nstatic, 70, 35))
-        c0 = cfine + w + nstatic
+        c0 = cfine + w + nstatic + hid
         s.e1, s.e2, s.e3 = Block(c0, w, p), Block(w, 2 * w, p), Block(2 * w, 4 * w, p)
         s.mid = Block(4 * w, 8 * w, p)
         s.u3, s.d3 = nn.ConvTranspose2d(8 * w, 4 * w, 2, 2), Block(8 * w, 4 * w, p)
@@ -287,7 +330,8 @@ class UNet(nn.Module):
     def forward(s, fine, coarse):
         B = fine.shape[0]
         c = F.grid_sample(s.coarse(coarse), GRID.expand(B, -1, -1, -1), align_corners=True)
-        x = torch.cat([fine, c, s.learned.expand(B, -1, -1, -1)], 1)
+        extra = [s.clstm(fine[:, :4 * L])] if s.clstm is not None else []
+        x = torch.cat([fine, c, s.learned.expand(B, -1, -1, -1)] + extra, 1)
         x = F.pad(x, (0, 5, 0, 2), mode="replicate")          # 70x35 -> 72x40
         e1 = s.e1(x); e2 = s.e2(F.max_pool2d(e1, 2)); e3 = s.e3(F.max_pool2d(e2, 2))
         m = s.mid(F.max_pool2d(e3, 2))
@@ -298,8 +342,8 @@ class UNet(nn.Module):
 
 
 cfine = 4 * L * (3 if a.doury else 1) + 4 + static.shape[0] + 2 + NW
-model = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop).to(dev)
-ema = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
+model = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm).to(dev)
+ema = UNet(cfine, 4 * L + 2 + NC, a.width, a.drop, hid=a.clstm).to(dev); ema.load_state_dict(model.state_dict()); ema.eval()
 for q in ema.parameters():
     q.requires_grad_(False)
 if a.nolearned:

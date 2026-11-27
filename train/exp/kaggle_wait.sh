@@ -13,6 +13,7 @@ while :; do
 done
 echo "$(date +%H:%M) $st"
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT   # /tmp is RAM-backed: never leave downloads behind
 for i in 1 2 3 4 5; do kaggle kernels output "$K" -p "$work" >/dev/null 2>&1 && break; sleep 30; done
 mkdir -p train/exp/out
 cp -r "$work/out/." train/exp/out/ 2>/dev/null

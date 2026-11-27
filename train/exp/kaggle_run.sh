@@ -8,6 +8,7 @@ SWEEP="$1"; SCRIPT="${SCRIPT:-train/exp/unet.py}"
 USER_K=$(kaggle config view 2>/dev/null | awk '/username/{print $3}')
 SLUG="bh-$(basename "$SWEEP" .txt | tr '_' '-')"
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
 python - "$SWEEP" "$SCRIPT" "$work/runner.py" <<'EOF'
 import base64, sys

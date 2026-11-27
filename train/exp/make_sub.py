@@ -19,7 +19,11 @@ D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 for n in a.models:  # only models trained on the full training period
     split = json.load(open(f"{D}/{n}.json"))["args"]["split"]
     assert split == "full", f"{n} was trained with split={split}"
-P = np.mean([np.load(f"{D}/{n}_test.npy").astype(np.float32) for n in a.models], 0)
+P = None
+for n in a.models:  # accumulate one model at a time to bound memory
+    x = np.load(f"{D}/{n}_test.npy").astype(np.float32)
+    P = x if P is None else P + x
+P /= len(a.models)
 P[..., 0] = np.clip(P[..., 0], 0, 100)
 te = np.load(find("test.npz"))["times"].astype(str)
 sub = write_submission(P, te, a.out)
