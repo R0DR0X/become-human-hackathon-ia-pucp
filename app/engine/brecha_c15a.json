@@ -1,0 +1,139 @@
+{
+ "folds": {
+  "V1": {
+   "filas": {
+    "C15a_analog": {
+     "score": 0.49308,
+     "r_RH_T_U_V": [
+      0.3431,
+      0.4096,
+      0.5819,
+      0.6931
+     ]
+    },
+    "producto_0.60ens_0.40FBn3": {
+     "score": 0.48426,
+     "r_RH_T_U_V": [
+      0.3507,
+      0.4188,
+      0.5901,
+      0.7032
+     ]
+    },
+    "sensibilidad_0.80ens_0.20FBn3": {
+     "score": 0.48312,
+     "r_RH_T_U_V": [
+      0.3489,
+      0.4232,
+      0.5912,
+      0.7042
+     ]
+    },
+    "sensibilidad_0.70ens_0.30FBn3": {
+     "score": 0.4845,
+     "r_RH_T_U_V": [
+      0.3491,
+      0.4203,
+      0.5901,
+      0.7027
+     ]
+    },
+    "sensibilidad_0.50ens_0.50FBn3": {
+     "score": 0.4824,
+     "r_RH_T_U_V": [
+      0.3538,
+      0.4193,
+      0.5919,
+      0.7051
+     ]
+    },
+    "solo_ens_con_h00": {
+     "score": 0.47558,
+     "r_RH_T_U_V": [
+      0.3529,
+      0.4348,
+      0.5987,
+      0.7118
+     ]
+    }
+   },
+   "brecha_producto_menos_C15a": -0.00882,
+   "dias_producto_peor": "28/29",
+   "producto_todas_las_horas": 0.46914,
+   "check_C15a_vs_t29_eval": 0.0,
+   "miembros_ens": 15
+  },
+  "VM": {
+   "filas": {
+    "C15a_analog": {
+     "score": 0.44189,
+     "r_RH_T_U_V": [
+      0.3841,
+      0.475,
+      0.6371,
+      0.7363
+     ]
+    },
+    "producto_0.60ens_0.40FBn3": {
+     "score": 0.43613,
+     "r_RH_T_U_V": [
+      0.3964,
+      0.4813,
+      0.6371,
+      0.7406
+     ]
+    },
+    "sensibilidad_0.80ens_0.20FBn3": {
+     "score": 0.42918,
+     "r_RH_T_U_V": [
+      0.4055,
+      0.4973,
+      0.6364,
+      0.7444
+     ]
+    },
+    "sensibilidad_0.70ens_0.30FBn3": {
+     "score": 0.43319,
+     "r_RH_T_U_V": [
+      0.4006,
+      0.4886,
+      0.6364,
+      0.742
+     ]
+    },
+    "sensibilidad_0.50ens_0.50FBn3": {
+     "score": 0.43798,
+     "r_RH_T_U_V": [
+      0.3929,
+      0.4755,
+      0.6394,
+      0.7406
+     ]
+    },
+    "solo_ens_con_h00": {
+     "score": 0.41806,
+     "r_RH_T_U_V": [
+      0.4173,
+      0.5186,
+      0.6398,
+      0.7521
+     ]
+    }
+   },
+   "brecha_producto_menos_C15a": -0.00576,
+   "dias_producto_peor": "25/30",
+   "producto_todas_las_horas": 0.41375,
+   "check_C15a_vs_t29_eval": 0.0,
+   "miembros_ens": 6
+  }
+ },
+ "resumen": {
+  "brecha_V1": -0.00882,
+  "brecha_VM": -0.00576,
+  "producto_V1": 0.48426,
+  "producto_VM": 0.43613,
+  "C15a_analogo_V1": 0.49308,
+  "C15a_analogo_VM": 0.44189,
+  "nota": "métrica oficial, horas evaluadas (00, 03, …, 21 UTC); C15a en Kaggle público = 0.51077"
+ }
+}
