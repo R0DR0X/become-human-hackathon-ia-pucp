@@ -12,39 +12,59 @@ md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md("""
-# Notebook de reproducibilidad · submission C10 (LB público 0.49673)
+# Notebook de reproducibilidad · submission C15a (LB público 0.51077)
 
-Este notebook reproduce nuestra mejor submission, **C10**. Parte de **C1** (LB público 0.49650): el promedio con
-pesos iguales de **20 U-Nets residuales** entrenadas con toda la data de entrenamiento, más una **corrección lineal
-por píxel del viento (U, V) a las 00 UTC** mezclada 50/50 con el ensamble. C10 añade un último paso: cada campo
-predicho se **proyecta sobre las 75 componentes principales** de los campos WRF de entrenamiento (por variable,
-centrado por píxel), lo que elimina ruido espacial que no se parece a ningún patrón real del WRF.
+Este notebook reproduce nuestra mejor submission, **C15a**. La predicción final combina dos familias de modelos y un
+modelo especial para las 00 UTC:
 
-Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente, y la variable `TARGET` elige la
-submission (`"C10"` por defecto, `"C1"` sin la proyección PCA):
+1. **ens20**: el promedio con pesos iguales de **20 U-Nets residuales** entrenadas con toda la data de entrenamiento
+   (pesos fp16 en `models/`).
+2. **zoo8**: el promedio con pesos iguales de **8 regresiones ridge** por píxel que corrigen el GFS interpolado:
+   - **FBn3**, una ridge multivariable por píxel (las 4 variables del GFS con lags de −2 a +2 h, armónicos de la
+     hora del día y las 3×3 celdas GFS vecinas con lags −1, 0, +1);
+   - **7 ridges "por hora"**: los píxeles que comparten la celda GFS más cercana comparten un modelo, y se ajusta
+     un modelo distinto para cada hora evaluada (00, 03, …, 21 UTC), dando más peso a las horas de entrenamiento
+     cercanas. Las 7 variantes cambian la vecindad (3×3 o 5×5 celdas), los lags y el peso de los días recientes.
+3. Mezcla: en todas las horas evaluadas, **0.60 · ens20 + 0.40 · zoo8**.
+4. **Modelo de las 00 UTC**: el WRF arranca de cero cada día a las 00 UTC, así que a esa hora el campo es casi una
+   función del GFS del mismo instante. Una ridge por píxel ajustada solo con los frames de las 00 UTC reemplaza casi
+   toda la mezcla a esa hora: `final = α · modelo00 + (1 − α) · mezcla`, con α = 0.56 (RH), 0.97 (T), 0.97 (U),
+   0.96 (V).
+5. La humedad relativa se recorta a [0, 100].
+
+Las ridges no tienen azar: se reajustan aquí mismo con la data oficial (FBn3 ~2 min y las 7 ridges por hora ~3 min
+con 4 núcleos de CPU; hasta ~16 y ~12 min con un solo hilo; el notebook entero usa < 3 GB de RAM), en vez de guardar
+~424 MB de coeficientes. El modelo de las 00 UTC (3 MB) sí se
+guarda en `models/h00_full.npz`, y el notebook comprueba que el reajuste da lo mismo.
+
+Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente. La variable `TARGET` elige la
+submission: `"C15a"` (por defecto), o las anteriores `"C10"` (LB 0.49673) y `"C1"` (LB 0.49650), que solo usan las
+U-Nets con una corrección lineal del viento a las 00 UTC (y, en C10, una proyección PCA).
 
 | Modo | Qué hace | Tiempo aproximado |
 |---|---|---|
-| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (o del dataset privado de Kaggle `rodrigopiantoanton/bh-weights` si se adjunta como input), predice el periodo de test y escribe `submission.csv`. | ~35 min en CPU, pocos minutos en GPU |
-| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego predice. | ~70 min en Kaggle con 2× T4 |
+| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (o del dataset privado de Kaggle `rodrigopiantoanton/bh-weights` si se adjunta como input), predice el periodo de test con las U-Nets, reajusta las ridges y escribe `submission.csv`. ~28 min en una CPU de 4 núcleos (22 min de U-Nets, 5 min de ridges); las U-Nets tardan pocos minutos en GPU |
+| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego hace lo mismo que `predict`. ~70 min en Kaggle con 2× T4, más ~5 min de ridges |
 
 Reglas que cumple: solo usa la data oficial de la competencia (`train.npz`, `test.npz`, `static.npz`), semillas fijas,
 rutas relativas y pesos en `models/`. El código de entrenamiento y de predicción es el mismo que usamos en los
-experimentos (`train/exp/unet.py`, `train/common.py`, `train/exp/t8_eval.py`); este notebook solo lo orquesta.
+experimentos (`train/exp/unet.py`, `train/exp/fam2/fam_b.py`, `train/exp/t29/zoo.py`, `train/exp/t25/h00.py`,
+`train/common.py`); este notebook solo lo orquesta.
 """)
 
 code("""
 # Configuration
 MODE = "predict"   # "predict": fp16 weights from models/  |  "train": retrain the 20 members, then predict
-TARGET = "C10"     # "C10": C1 + PCA projection (k=75)  |  "C1": without the projection
-SMOKE = False      # True: quick code-path check (1 member; in train mode only 1 epoch)
+TARGET = "C15a"    # "C15a": 0.60 ens20 + 0.40 zoo8 + 00 UTC model  |  "C10": C1 + PCA projection (k=75)  |  "C1"
+SMOKE = False      # True: quick code-path check (1 member; in train mode only 1 epoch; the ridges still refit)
 
-import os
+import os, time
+T_START = time.time()
 MODE = os.environ.get("BH_MODE", MODE)                     # optional overrides for automated runs
 TARGET = os.environ.get("BH_TARGET", TARGET)
 SMOKE = os.environ.get("BH_SMOKE", str(SMOKE)).lower() in ("1", "true", "yes")
 assert MODE in ("predict", "train"), MODE
-assert TARGET in ("C10", "C1"), TARGET
+assert TARGET in ("C15a", "C10", "C1"), TARGET
 print("MODE =", MODE, "| TARGET =", TARGET, "| SMOKE =", SMOKE)
 """)
 
@@ -62,7 +82,7 @@ contenga `manifest.json` y los 20 archivos `.pt`. En Kaggle basta con adjuntar e
 """)
 
 code("""
-import sys, glob, json, time
+import sys, glob, json, gc
 import numpy as np
 
 
@@ -79,18 +99,18 @@ def find_root():
 ROOT = find_root()
 sys.path.insert(0, os.path.join(ROOT, "train", "nb"))
 import bh_repro as R
-R.setup_paths(ROOT)                  # train/, train/exp/, train/nb/ on sys.path
+R.setup_paths(ROOT)                  # train/, train/exp/, train/exp/t25, train/exp/t29, train/nb/ on sys.path
 os.chdir(ROOT)                       # from here on, repository paths are relative
 
 import torch
-from common import load, write_submission, VARS
+from common import load, write_submission, hours, VARS
 
 KAGGLE = R.on_kaggle()
 MODELS = R.find_models(ROOT, weights=(MODE == "predict"))   # train mode only needs manifest.json
 OUT = os.environ.get("BH_OUT") or ("/kaggle/working" if KAGGLE else os.path.join("train", "nb", "out"))
 os.makedirs(OUT, exist_ok=True)
 print("environment:", "Kaggle" if KAGGLE else "local", "| root:", ROOT, "| models:", MODELS, "| outputs:", OUT)
-print("torch", torch.__version__, "| GPUs:", torch.cuda.device_count())
+print("torch", torch.__version__, "| GPUs:", torch.cuda.device_count(), "| CPUs:", os.cpu_count())
 """)
 
 md("""
@@ -108,13 +128,14 @@ print("test  X", d["Xte"].shape, d["tte"][0], "->", d["tte"][-1])
 """)
 
 md("""
-## 3. Miembros del ensamble
+## 3. Miembros del ensamble de U-Nets
 
 `models/manifest.json` lista los 20 miembros con los argumentos exactos con los que se entrenaron, su semilla y el
 sha256 de cada archivo de pesos. Todos usan `split=full` (toda la data de entrenamiento), la base
 GFS interpolado + sesgo medio por hora y celda, y lags de GFS de −2 a +2 horas. Se diferencian en ancho, tasa de
 aprendizaje, semilla y algunas variantes de entrada (`thermo`, `hdiff`, `doury`, `nolearned`, `scoredw`, `metricloss`),
-que aportan diversidad al ensamble.
+que aportan diversidad al ensamble. La entrada `c15a` del manifest guarda la receta de C15a: pesos de la mezcla,
+los α de las 00 UTC, los argumentos de FBn3 y las 7 ridges por hora.
 """)
 
 code("""
@@ -130,7 +151,13 @@ table = pd.DataFrame([{
     "epochs": m["args"]["epochs"], "lags": m["args"]["lags"], "drop": m["args"]["drop"],
     "options": " ".join([f for f in FLAGS if m["args"].get(f)] + ([f"scoredw={m['args']['scoredw']}"] if m["args"].get("scoredw", 1) != 1 else [])),
 } for m in members])
-print(len(members), "members | 00 UTC wind fix alpha =", manifest["windfix_alpha"])
+if TARGET == "C15a":
+    C15 = manifest["c15a"]
+    print(len(members), "members | C15a weights", C15["weights"], "| 00 UTC alphas",
+          {k: round(v, 4) for k, v in C15["alpha00"].items()})
+    print("zoo members:", list(C15["zoo"]["members"]), "+ FBn3", C15["fbn3"]["args"])
+else:
+    print(len(members), "members | 00 UTC wind fix alpha =", manifest["windfix_alpha"])
 table
 """)
 
@@ -139,7 +166,8 @@ md("""
 
 Cada miembro se entrena con `train/exp/unet.py` y sus argumentos guardados (incluida la semilla), en una cola por
 GPU en paralelo. Cada entrenamiento guarda los pesos EMA y la predicción del test. Luego los pesos se exportan
-a fp16 en `OUT/models/`, sin tocar los pesos congelados de `models/`.
+a fp16 en `OUT/models/`, sin tocar los pesos congelados de `models/`. También se reajustan los modelos pequeños
+(corrección de viento de C1, base PCA de C10 y modelo de las 00 UTC de C15a) y se guardan en `OUT/models/`.
 """)
 
 code("""
@@ -162,6 +190,9 @@ if MODE == "train":
     np.save(os.path.join(NEW_MODELS, "windfix00.npy"), np.asarray(R.windfix_weights(windfix)))
     pca_mu, pca_V = R.fit_pca(d, manifest["pca"]["k"])     # PCA of the training WRF fields (no model involved)
     np.savez(os.path.join(NEW_MODELS, manifest["pca"]["file"]), mu=pca_mu, V=pca_V)
+    h00_model = R.fit_h00(d)                       # 00 UTC cold-start ridge on all training 00 UTC frames
+    np.savez(os.path.join(NEW_MODELS, manifest["c15a"]["h00"]["file"]),      # the format of h00.save_h00
+             **{k: np.asarray(v) for k, v in h00_model.items()})
     json.dump(dict(manifest, members=new, smoke=SMOKE), open(os.path.join(NEW_MODELS, "manifest.json"), "w"), indent=1)
 """)
 
@@ -171,8 +202,9 @@ md("""
 Para cada miembro se verifica el sha256 del archivo, se ejecuta la misma preparación de entradas de
 `train/exp/unet.py` (interpolación bilineal del GFS a 3 km, base con sesgo medio, normalización, canales estáticos
 del DEM), se comprueba que la normalización recalculada coincide con `models/norm_stats.npz`, se cargan los pesos
-y se usa la función `predict` de `unet.py`. La corrección de viento de las 00 UTC usa los coeficientes guardados en
-`models/windfix00.npy`, verificados contra el ajuste recalculado con `t8_eval.wind_map`.
+y se usa la función `predict` de `unet.py`. Para C15a se carga el modelo de las 00 UTC de `models/h00_full.npz` y se
+compara con su reajuste desde la data oficial; para C1 y C10, la corrección de viento de las 00 UTC usa los
+coeficientes guardados en `models/windfix00.npy`, verificados contra el ajuste recalculado con `t8_eval.wind_map`.
 """)
 
 code("""
@@ -195,30 +227,133 @@ if MODE == "predict":
             dif = np.abs(x - np.load(saved).astype(np.float32)).max((0, 1, 2))
             msg += " | max|fp16 - saved fp32 run| " + str(dict(zip(VARS, dif.round(4).tolist())))
         print(msg, flush=True)
-    windfix = R.fit_windfix(d)
-    W = np.load(os.path.join(MODELS, "windfix00.npy"))
-    assert np.allclose(R.windfix_weights(windfix), W, rtol=1e-6, atol=1e-8), "00 UTC fix differs from models/"
-    R.use_windfix_weights(windfix, W)
-    if TARGET == "C10":
-        pca_mu, pca_V = R.load_pca(os.path.join(MODELS, manifest["pca"]["file"]))
+    T_UNET = time.time() - t0
+    gc.collect()
+    if TARGET == "C15a":
+        import h00 as H
+        h00_model = H.load_h00(os.path.join(MODELS, manifest["c15a"]["h00"]["file"]))
+        refit = R.fit_h00(d)
+        print("00 UTC model: max |saved - refit from the official data| =", R.h00_agreement(h00_model, refit))
+        del refit
+    else:
+        windfix = R.fit_windfix(d)
+        W = np.load(os.path.join(MODELS, "windfix00.npy"))
+        assert np.allclose(R.windfix_weights(windfix), W, rtol=1e-6, atol=1e-8), "00 UTC fix differs from models/"
+        R.use_windfix_weights(windfix, W)
+        if TARGET == "C10":
+            pca_mu, pca_V = R.load_pca(os.path.join(MODELS, manifest["pca"]["file"]))
 """)
 
 md("""
-## 5. Ensamble y corrección de viento a las 00 UTC
+## 5. Ensamble de U-Nets
 
-El ensamble es el promedio simple de los miembros, sin pesos ajustados al leaderboard. El WRF se reinicia cada día a
-las 00 UTC, y a esa hora un mapa lineal por píxel del viento GFS interpolado predice mejor U y V que la red. Por eso,
-solo a las 00 UTC, U y V = 0.5 · ensamble + 0.5 · mapa lineal. Al final la humedad relativa se recorta a [0, 100].
+El ensamble **ens20** es el promedio simple de los miembros, sin pesos ajustados al leaderboard (no se recorta antes
+de mezclar).
 """)
 
 code("""
-P = P_sum / len(members)
-P = R.finish(P, d, windfix, manifest["windfix_alpha"])
-print("C1 test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
+ENS = P_sum / len(members)
+del P_sum
+print("ens20 test means", dict(zip(VARS, ENS[hours(d["tte"]) % 3 == 0].mean((0, 1, 2)).round(3).tolist())))
 """)
 
 md("""
-## 5b. Proyección PCA (solo `TARGET = "C10"`)
+## 6. C15a · ridge FBn3 (solo `TARGET = "C15a"`)
+
+FBn3 es una ridge **por píxel WRF** que predice las 4 variables a la vez como corrección del GFS interpolado. Sus
+entradas son el GFS interpolado de las 4 variables con lags de −2 a +2 horas, 3 armónicos de la hora del día y las
+3×3 celdas GFS crudas alrededor de la celda más cercana (4 variables, lags −1, 0, +1): 134 entradas. El λ de cada
+variable se elige con los últimos 30 días de entrenamiento como validación interna y luego se reajusta con todas las
+horas de entrenamiento. Se ejecuta `train/exp/fam2/fam_b.py` con los argumentos guardados en el manifest (~2 min con
+4 núcleos de CPU); su predicción del test se guarda en float16, como en el experimento original.
+""")
+
+code("""
+if TARGET == "C15a":
+    t0 = time.time()
+    FBN3, fb_info = R.fit_fbn3(ROOT, manifest["c15a"]["fbn3"]["args"], os.path.join(OUT, "fam2"))
+    T_FBN3 = time.time() - t0
+    print("FBn3 lambda / n:", fb_info["lambda_over_n"], "| expected", manifest["c15a"]["fbn3"]["lambda_over_n"])
+    saved = os.path.join("train", "exp", "out", "fam2", "FBn3_full_test.npy")      # only in the development repo
+    if os.path.exists(saved):
+        ref = np.load(saved).astype(np.float32); ref[..., 0] = np.clip(ref[..., 0], 0, 100)
+        print("max |FBn3 refit - saved run|", dict(zip(VARS, np.abs(FBN3 - ref).max((0, 1, 2)).round(4).tolist())))
+        del ref
+""")
+
+md("""
+## 7. C15a · 7 ridges por hora y zoo8 (solo `TARGET = "C15a"`)
+
+Cada píxel WRF se asigna a su celda GFS más cercana; los píxeles de una misma celda (40 grupos) comparten una matriz
+de diseño: las 4 variables GFS crudas en las 3×3 (o 5×5) celdas alrededor, en varios lags. Para cada hora evaluada
+`h` se ajusta una ridge ponderada con todas las horas de entrenamiento, con peso `exp(−½ (Δh/σ)²)` según la distancia
+a `h` (y, en dos variantes, un peso extra para los días recientes, `exp(−edad/30 días)`). El objetivo es la
+corrección WRF − GFS interpolado de las 4 variables en todos los píxeles del grupo. Las 7 variantes
+(`train/exp/t29/zoo.py`, `ZOO`):
+
+| Miembro | σ (horas) | Vecindad | Lags (h) | Otros |
+|---|---|---|---|---|
+| HLa | 1 | 3×3 | −2…+2 | λ 0.1 |
+| HLb | 2 | 3×3 | −2…+2 | λ 0.03 |
+| HLc5 | 2 | 5×5 | −2…+2 | λ 0.1 |
+| HLd_tau30 | 2 | 3×3 | −2…+2 | λ 0.1, recencia 30 días |
+| HLg_lag6 | 2 | 3×3 | −6, −3, −1, 0, 1, 3, 6 | λ 0.1 |
+| GLtau30 | una sola ridge para todas las horas, con 3 armónicos | 3×3 | −2…+2 | λ 0.03, recencia 30 días |
+| HLf_lag0 | 2 | 3×3 | 0 | λ 0.03 |
+
+No hay azar: se resuelve en float64 con `numpy.linalg.solve`, así que el reajuste es determinista (~3 min con 4
+núcleos de CPU, ~12 min con 1 hilo; ~2.2 GB de RAM). **zoo8** es el promedio con pesos iguales de estos 7 miembros y FBn3.
+""")
+
+code("""
+if TARGET == "C15a":
+    t0 = time.time()
+    ZOO8, zoo_secs = R.fit_zoo8(d, FBN3)
+    T_ZOO = time.time() - t0
+    del FBN3; gc.collect()
+    sc = hours(d["tte"]) % 3 == 0
+    print(f"zoo refit {T_ZOO / 60:.1f} min | zoo8 test means", dict(zip(VARS, ZOO8[sc].mean((0, 1, 2)).round(3).tolist())))
+    saved = os.path.join("train", "exp", "out", "t29", "zoo8_full_test.npy")        # only in the development repo
+    if os.path.exists(saved):
+        print("max |zoo8 refit - saved run|", dict(zip(VARS, np.abs(ZOO8[sc] - np.load(saved)[sc]).max((0, 1, 2)).round(5).tolist())))
+""")
+
+md("""
+## 8. C15a · mezcla y modelo de las 00 UTC (solo `TARGET = "C15a"`)
+
+En cada hora evaluada, `mezcla = 0.60 · ens20 + 0.40 · zoo8` (la RH se recorta a [0, 100]). El modelo de las 00 UTC
+(`train/exp/t25/h00.py`) es una ridge por píxel y por variable ajustada solo con los frames de las 00 UTC del
+entrenamiento: entradas = las 4 variables GFS interpoladas + las 3×3 celdas GFS crudas de la misma variable, en el
+mismo instante (λ = 0.01·n). A las 00 UTC, `final = α · modelo00 + (1 − α) · mezcla`, con los α del manifest
+(RH 0.5615, T 0.974, U 0.9719, V 0.9602, elegidos en la validación de junio para C13h). Al final la RH se recorta a
+[0, 100]. Es el mismo camino (`assemble`) con el que `train/exp/t29/t29_build.py` construyó C15a.
+""")
+
+code("""
+if TARGET == "C15a":
+    C15 = manifest["c15a"]
+    H0 = R.predict_h00(h00_model, d)
+    alpha = [C15["alpha00"][v] for v in VARS]
+    P = R.assemble([ENS, ZOO8], [C15["weights"]["ens20"], C15["weights"]["zoo8"]], H0, d["tte"], alpha)
+    del ZOO8, H0
+    print("C15a test means", dict(zip(VARS, P[hours(d["tte"]) % 3 == 0].mean((0, 1, 2)).round(3).tolist())))
+""")
+
+md("""
+## 9. C1 y C10 · corrección de viento a las 00 UTC (solo `TARGET = "C1"` o `"C10"`)
+
+En las submissions anteriores, solo a las 00 UTC, U y V = 0.5 · ensamble + 0.5 · un mapa lineal por píxel del viento
+GFS interpolado (`t8_eval.wind_map`); al final la humedad relativa se recorta a [0, 100].
+""")
+
+code("""
+if TARGET in ("C1", "C10"):
+    P = R.finish(ENS.copy(), d, windfix, manifest["windfix_alpha"])
+    print("C1 test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
+""")
+
+md("""
+## 9b. Proyección PCA (solo `TARGET = "C10"`)
 
 Con los 2935 campos WRF horarios de entrenamiento se calcula, para cada variable, el campo medio por píxel y las
 componentes principales de los campos centrados (2450 píxeles). Cada campo predicho se reemplaza por su proyección
@@ -243,12 +378,12 @@ if TARGET == "C10":
     del fit_mu, fit_V
     P = R.apply_pca(P, d["tte"], pca_mu, pca_V)
     print("C10 test means", dict(zip(VARS, P.mean((0, 1, 2)).round(3).tolist())))
-else:
+elif TARGET == "C1":
     print("TARGET = C1: no PCA projection")
 """)
 
 md("""
-## 6. `submission.csv`
+## 10. `submission.csv`
 
 Se escribe con el mismo formato que `sample_submission.csv` (ids `AAAAMMDDHH_fila_columna`, solo horas evaluadas)
 y se verifican columnas, número de filas, ids y ausencia de NaN.
@@ -260,13 +395,17 @@ write_submission(P, d["tte"], SUB)
 checks = R.check_submission(SUB)
 print(SUB, checks, R.sha256(SUB))
 assert all(checks.values())
+times = {"unet_predict_min": globals().get("T_UNET"), "fbn3_min": globals().get("T_FBN3"), "zoo_min": globals().get("T_ZOO")}
+print("minutes:", {k: round(v / 60, 1) for k, v in times.items() if v is not None},
+      f"| total {(time.time() - T_START) / 60:.1f} min")
 """)
 
 md("""
-## 7. Comparación con la submission original (opcional)
+## 11. Comparación con la submission original (opcional)
 
-Solo si existe el CSV original (`train/exp/out/cands/C10.csv` o `C1.csv`, en el repositorio de desarrollo). Los
-pesos en fp16 producen diferencias muy pequeñas respecto al CSV original, que se generó con los pesos en fp32.
+Solo si existe el CSV original (`train/exp/out/cands/C15a.csv`, `C10.csv` o `C1.csv`, en el repositorio de
+desarrollo). Los pesos en fp16 producen diferencias muy pequeñas respecto al CSV original, que se generó con los
+pesos en fp32 (del orden de un paso de float16 de un miembro).
 """)
 
 code("""

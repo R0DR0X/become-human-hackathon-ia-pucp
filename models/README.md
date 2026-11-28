@@ -1,31 +1,54 @@
 # models/
 
 Pesos del modelo final y lo que necesita `train/submission_notebook.ipynb` en modo `predict` para reproducir la
-submission **C10** (LB público 0.49673) o, con `TARGET = "C1"`, la submission **C1** (LB público 0.49650).
+submission **C15a** (LB público 0.51077, por defecto) o, con `TARGET = "C10"` / `"C1"`, las submissions anteriores
+**C10** (LB público 0.49673) y **C1** (LB público 0.49650).
 
 | Archivo | Contenido | En git |
 |---|---|---|
-| `manifest.json` | Los 20 miembros, sus argumentos de entrenamiento, semillas, el sha256 de cada archivo y la receta PCA (`pca`) | sí |
-| `windfix00.npy` | Coeficientes (2450 píxeles × 3 × 2) de la corrección lineal del viento U, V a las 00 UTC | sí |
+| `manifest.json` | Los 20 miembros, sus argumentos de entrenamiento, semillas, el sha256 de cada archivo, la receta PCA (`pca`) y la receta de C15a (`c15a`) | sí |
+| `windfix00.npy` | Coeficientes (2450 píxeles × 3 × 2) de la corrección lineal del viento U, V a las 00 UTC (C1, C10) | sí |
 | `<miembro>.pt` | Pesos EMA de cada U-Net en fp16 (`state_dict` de PyTorch, sin optimizador), ~280 MB en total | no |
 | `norm_stats.npz` | Estadísticas de normalización (sesgo por hora y celda, medias y desvíos) para verificar la data | no |
 | `pca_k75.npz` | Proyección PCA de C10: centro por píxel `mu` (70×35×4) y las 75 primeras componentes `V` (4×2450×75) de los campos WRF de entrenamiento | no |
+| `h00_full.npz` | Modelo de las 00 UTC de C15a: por variable, medias `mu`, desvíos `sd`, media del objetivo `ym` y coeficientes `W` (70×35×13) de la ridge por píxel, 3 MB | no |
 
-Se generan con `.venv/bin/python train/nb/build_models.py` y `.venv/bin/python train/nb/build_pca.py`.
-Los `.pt` y `.npz` no se suben a GitHub (`.gitignore`).
+Se generan con `.venv/bin/python train/nb/build_models.py`, `.venv/bin/python train/nb/build_pca.py` y
+`.venv/bin/python train/nb/build_c15a.py`. Los `.pt` y `.npz` no se suben a GitHub (`.gitignore`).
+
+## Cómo se arma C15a
+
+1. **ens20**: promedio simple de las 20 U-Nets de esta carpeta (sin recortar).
+2. **zoo8**: promedio simple de 8 ridges que corrigen el GFS interpolado: **FBn3** (ridge multivariable por píxel,
+   `train/exp/fam2/fam_b.py`) y **7 ridges por hora** (`train/exp/t29/zoo.py`): los píxeles que comparten la celda GFS
+   más cercana comparten un modelo, ajustado por separado para cada hora evaluada con más peso en las horas
+   cercanas. Variantes: vecindad 3×3 o 5×5, lags de −2 a +2 h, lags hasta ±6 h, solo lag 0, peso de los últimos
+   30 días, y una ridge única para todas las horas.
+3. **Mezcla**: 0.60 · ens20 + 0.40 · zoo8 en cada hora evaluada.
+4. **Modelo de las 00 UTC** (`h00_full.npz`, `train/exp/t25/h00.py`): ridge por píxel ajustada solo con los frames de
+   las 00 UTC (el WRF arranca de cero a esa hora). A las 00 UTC, `final = α · modelo00 + (1 − α) · mezcla`, con
+   α = 0.5615 (RH), 0.974 (T), 0.9719 (U), 0.9602 (V).
+5. La humedad relativa se recorta a [0, 100].
+
+Las ridges no se guardan: sus coeficientes ocuparían ~424 MB y el ajuste no tiene azar, así que el notebook las
+reajusta con la data oficial (FBn3 ~2 min y las 7 ridges por hora ~3 min con 4 núcleos de CPU, ~2.2 GB de RAM;
+el modo `predict` completo tardó 28 min en una CPU de 4 núcleos). El modelo de las
+00 UTC sí se guarda porque es pequeño; el notebook lo reajusta igual y muestra que la diferencia es 0.
 
 ## Dataset de Kaggle (privado)
 
-Los 24 archivos están publicados en el dataset **privado** de Kaggle
+Los 25 archivos están publicados en el dataset **privado** de Kaggle
 [`rodrigopiantoanton/bh-weights`](https://www.kaggle.com/datasets/rodrigopiantoanton/bh-weights)
-(`isPrivate: true`; solo lo ve la cuenta dueña y quien ella invite como colaborador).
+(`isPrivate: true`; solo lo ve la cuenta dueña y quien ella invite como colaborador). La versión 2 añadió
+`h00_full.npz` y la receta `c15a` del manifest.
 
 Cómo lo usa el notebook: en Kaggle se adjunta el dataset (*Add Input → Your Datasets → bh-weights*) junto con la
 competencia. En modo `predict`, el notebook busca los pesos en `$BH_MODELS`, luego en `models/` y luego en cualquier
 carpeta de `/kaggle/input` que tenga `manifest.json` y los 20 `.pt`; verifica el sha256 de cada archivo antes de
 usarlo.
 
-## C10 o C1
+## C15a, C10 o C1
 
-En la primera celda del notebook, `TARGET = "C10"` (por defecto) aplica al final la proyección PCA con
-`pca_k75.npz`; `TARGET = "C1"` la omite. También se puede elegir con la variable de entorno `BH_TARGET`.
+En la primera celda del notebook, `TARGET = "C15a"` (por defecto) arma la receta de arriba; `TARGET = "C10"` usa
+solo las U-Nets con la corrección de viento de las 00 UTC (`windfix00.npy`) y la proyección PCA (`pca_k75.npz`);
+`TARGET = "C1"` omite la proyección. También se puede elegir con la variable de entorno `BH_TARGET`.

@@ -1,4 +1,5 @@
-"""Helpers for train/submission_notebook.ipynb (reproduction of submissions C1 and C10 = C1 + PCA projection).
+"""Helpers for train/submission_notebook.ipynb (reproduction of submissions C1, C10 = C1 + PCA projection and
+C15a = 0.60 ens20 + 0.40 zoo8 + the 00 UTC cold-start model).
 
 Nothing here re-implements the feature pipeline: training calls train/exp/unet.py as a subprocess with each
 member's stored args, and inference executes the setup part of the same unet.py (data, baseline,
@@ -6,6 +7,9 @@ normalization, features, model class) with those args, cuts the training loop of
 and calls unet.py's own `predict` (the pattern of train/exp/t9_infer.py). The 00 UTC wind fix uses
 `wind_map` / `apply_fix` from train/exp/t8_eval.py, the PCA projection of C10 uses `Proj` from
 train/exp/t12_pca.py, the submission writer is train/common.py's.
+C15a reuses the experiment code too: FBn3_full is train/exp/fam2/fam_b.py run as a subprocess with its stored args,
+the 7 hour-local ridges are `member` / `zoo8` of train/exp/t29/zoo.py, the 00 UTC model is train/exp/t25/h00.py, and
+the final combination follows `assemble` of train/exp/t22d/t22d_build.py (the path t29_build.py used for C15a).
 """
 import gc, glob, hashlib, json, os, subprocess, sys, threading, time
 import numpy as np
@@ -53,7 +57,8 @@ def find_models(root, weights=True):
 
 
 def setup_paths(root):
-    for sub in ("train", os.path.join("train", "exp"), os.path.join("train", "nb")):
+    for sub in (os.path.join("train", "exp", "t25"), os.path.join("train", "exp", "t29"),
+                "train", os.path.join("train", "exp"), os.path.join("train", "nb")):
         p = os.path.join(root, sub)
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -73,17 +78,17 @@ def variant(args):
     return "thermo" if args.get("thermo") else "plain"
 
 
-def member_cli(root, args, out_dir, epochs=None):
-    """Command line of train/exp/unet.py for a member, rebuilt from its stored (parsed) args."""
-    src = open(os.path.join(root, "train", "exp", "unet.py")).read()
-    cmd = [sys.executable, os.path.join(root, "train", "exp", "unet.py"), "--out", out_dir]
+def member_cli(root, args, out_dir, epochs=None, script=os.path.join("train", "exp", "unet.py")):
+    """Command line of train/exp/unet.py (or another experiment script) rebuilt from its stored (parsed) args."""
+    src = open(os.path.join(root, script)).read()
+    cmd = [sys.executable, os.path.join(root, script), "--out", out_dir]
     for k, v in args.items():
         if k == "out" or v is None or v is False or v == "":
             continue
         if k == "epochs" and epochs is not None:
             v = epochs
         opt = "--" + k.replace("_", "-")
-        assert f'"{opt}"' in src, f"unet.py has no option {opt}"
+        assert f'"{opt}"' in src, f"{os.path.basename(script)} has no option {opt}"
         cmd += [opt] if v is True else [f"{opt}={v}"]
     return cmd
 
@@ -222,6 +227,89 @@ def pca_agreement(V1, V2):
     """Per variable, the smallest cosine of the principal angles between two k-dim bases (1 = same subspace)."""
     return [float(np.linalg.svd(a.T.astype(np.float64) @ b.astype(np.float64), compute_uv=False).min())
             for a, b in zip(V1, V2)]
+
+
+# ---------------------------------------------------------------- C15a (t29_build.py): ridge members + 00 UTC model
+def fit_fbn3(root, args, out_dir, log=print):
+    """FBn3_full: run train/exp/fam2/fam_b.py with its stored args (split=full: lambda per variable chosen on the last
+    30 training days, then refit on all training hours; predicts the test). Returns the test prediction as float32
+    from the float16 file fam_b.py writes, RH clipped (t22d_build.clipped / zoo.load_fbn3), and the run's json."""
+    assert args["split"] == "full", args
+    os.makedirs(out_dir, exist_ok=True)
+    cmd = member_cli(root, args, out_dir, script=os.path.join("train", "exp", "fam2", "fam_b.py"))
+    t0 = time.time()
+    logf = os.path.join(out_dir, f"{args['name']}.log")
+    with open(logf, "w") as fh:
+        rc = subprocess.run(cmd, cwd=root, stdout=fh, stderr=subprocess.STDOUT).returncode
+    assert rc == 0, f"fam_b.py exit {rc}:\n" + open(logf).read()[-2000:]
+    log(f"{args['name']}: fam_b.py done in {(time.time() - t0) / 60:.1f} min")
+    F = np.load(os.path.join(out_dir, f"{args['name']}_test.npy")).astype(np.float32)
+    F[..., 0] = np.clip(F[..., 0], 0, 100)
+    return F, json.load(open(os.path.join(out_dir, f"{args['name']}.json")))
+
+
+def fit_zoo8(d, fbn3, log=print):
+    """The 7 hour-local ridges of train/exp/t29/zoo.py refitted on ALL training hours (deterministic, float64 solve),
+    predicting the test; zoo8 = equal mean of the 7 members and FBn3, RH clipped (zoo.zoo8). NaN at unscored hours."""
+    import zoo as Z
+    ctx = Z.Context(d)
+    tri, pri = ctx.rows("full")
+    Ms, secs = [], {}
+    for n, c in Z.ZOO.items():
+        t0 = time.time()
+        Ms.append(Z.member(ctx, tri, pri, **c))
+        secs[n] = round(time.time() - t0, 1)
+        log(f"zoo {n}: {secs[n]} s | max RSS {Z.rss_mb():.0f} MB")
+    del ctx; gc.collect()
+    return Z.zoo8(Ms, fbn3), secs
+
+
+def fit_h00(d, lam=0.01):
+    """00 UTC cold-start model (train/exp/t25/h00.py) fitted on ALL training 00 UTC frames, as t25_build.py did."""
+    import h00 as H
+    from common import gfs_to_wrf, hours
+    return H.fit_h00(d, gfs_to_wrf(d["Xtr"], d), hours(d["ttr"]) == 0, lam=lam, rh_phys=False)
+
+
+def h00_agreement(m1, m2):
+    """Max |difference| between two fitted 00 UTC models over every array (0 = identical)."""
+    return max(float(np.abs(np.asarray(m1[k], np.float64) - np.asarray(m2[k], np.float64)).max())
+               for k in m1 if k in m2 and np.asarray(m1[k]).dtype.kind in "fi")
+
+
+def predict_h00(m, d):
+    """00 UTC model prediction for the test 00 UTC frames (n00, 70, 35, 4), as t29_build.py."""
+    import h00 as H
+    from common import gfs_to_wrf, hours
+    j0 = hours(d["tte"]) == 0
+    return H.predict_h00(m, d["Xte"][j0], gfs_to_wrf(d["Xte"], d)[j0])
+
+
+def blend(Ps, W):
+    """train/exp/fam2/fam_c11.blend: per-variable weights W (4, M), RH clipped."""
+    P = sum(Ps[i] * W[:, i].astype(np.float32) for i in range(len(Ps)))
+    P[..., 0] = np.clip(P[..., 0], 0, 100)
+    return P
+
+
+def assemble(Ps, w, H0, tte, alpha):
+    """train/exp/t22d/t22d_build.assemble with shared member weights w (M,) at every hour: on the scored hours
+    final = blend(w), except at 00 UTC final = alpha_v * H0 + (1 - alpha_v) * blend(w); then RH clipped.
+    Unscored hours are NaN (write_submission never reads them)."""
+    from common import hours
+    hte = hours(tte)
+    W = np.tile(np.asarray(w, np.float64), (4, 1))
+    alpha = np.asarray(alpha, np.float64)
+    Q = np.full_like(Ps[0], np.nan)
+    for hh in range(0, 24, 3):
+        m = hte == hh
+        B = blend([P[m] for P in Ps], W)
+        if hh == 0:
+            Q[m] = alpha.astype(np.float32) * H0 + (1 - alpha).astype(np.float32) * B
+        else:
+            Q[m] = B
+    Q[..., 0] = np.clip(Q[..., 0], 0, 100)
+    return Q
 
 
 # ---------------------------------------------------------------- checks

@@ -10,7 +10,8 @@
  "files": {
   "norm_stats.npz": "a4170e2a88763cd718ee57b9834f19bbabb52d4204de106ac3f47df034bd93fb",
   "windfix00.npy": "24647235df065890767f0723a92eedafe424428451ea21affcc2ff4330108ffd",
-  "pca_k75.npz": "757483591f03685dc1dbfe79f4dfa2c7182b7bca558a444ce29e490816ac7a8a"
+  "pca_k75.npz": "757483591f03685dc1dbfe79f4dfa2c7182b7bca558a444ce29e490816ac7a8a",
+  "h00_full.npz": "cfe1e3abee26891cc14e0b61da5d5998af48192f68ebbd27f12a16e2a8d720f9"
  },
  "windfix_shape": [
   2450,
@@ -736,5 +737,99 @@
   "public_lb": 0.49673,
   "c10_csv_sha256": "5d9b9b02506450af6855df07ee0146f9ea2444f12c27a9c5630849daa934b8c5",
   "recipe": "after the C1 recipe: per variable P_k = mu + (P - mu) V_k V_k^T, then RH clipped to [0, 100]"
+ },
+ "c15a": {
+  "submission": "C15a",
+  "public_lb": 0.51077,
+  "c15a_csv_sha256": "187239eefcfe39a253c946e0ec95c6145285ab4fe293a66648000ab8ffa1af77",
+  "recipe": "ens20 = equal mean of the 20 members (not clipped); zoo8 = equal mean of FBn3_full and the 7 hour-local ridges, RH clipped; scored hours: 0.60 ens20 + 0.40 zoo8 (RH clipped); at 00 UTC final = alpha_v * h00 + (1 - alpha_v) * blend; then RH clipped to [0, 100] (train/exp/t29/t29_build.py, t22d_build.assemble)",
+  "weights": {
+   "ens20": 0.6,
+   "zoo8": 0.4
+  },
+  "alpha00": {
+   "RH": 0.561520130518012,
+   "T": 0.9739830364732989,
+   "U": 0.9718594292208196,
+   "V": 0.9602368633980283
+  },
+  "h00": {
+   "file": "h00_full.npz",
+   "script": "train/exp/t25/h00.py",
+   "lam": 0.01,
+   "rh_phys": false,
+   "fit": "all 123 training 00 UTC frames",
+   "inputs": "4 interpolated GFS variables + same-variable raw 3x3 GFS cells, lag 0; per-pixel ridge"
+  },
+  "fbn3": {
+   "script": "train/exp/fam2/fam_b.py",
+   "args": {
+    "name": "FBn3_full",
+    "split": "full",
+    "lags": "-2,-1,0,1,2",
+    "nbr": "-1,0,1",
+    "harm": 3,
+    "nsize": 3,
+    "inter": false,
+    "inner_days": 30,
+    "lams": "1e-4,1e-3,3e-3,1e-2,3e-2,0.1,0.3,1,3",
+    "mem_mb": 200
+   },
+   "lambda_over_n": {
+    "RH": 0.03,
+    "T": 0.003,
+    "U": 0.03,
+    "V": 0.03
+   },
+   "minutes_original": 16.6
+  },
+  "zoo": {
+   "script": "train/exp/t29/zoo.py",
+   "members": {
+    "HLa": {
+     "sig": 1.0,
+     "lam": 0.1
+    },
+    "HLb": {
+     "sig": 2.0,
+     "lam": 0.03
+    },
+    "HLc5": {
+     "sig": 2.0,
+     "lam": 0.1,
+     "ns": 5
+    },
+    "HLd_tau30": {
+     "sig": 2.0,
+     "lam": 0.1,
+     "tau": 30.0
+    },
+    "HLg_lag6": {
+     "sig": 2.0,
+     "lam": 0.1,
+     "lags": [
+      -6,
+      -3,
+      -1,
+      0,
+      1,
+      3,
+      6
+     ]
+    },
+    "GLtau30": {
+     "lam": 0.03,
+     "tau": 30.0
+    },
+    "HLf_lag0": {
+     "sig": 2.0,
+     "lam": 0.03,
+     "lags": [
+      0
+     ]
+    }
+   },
+   "fit": "all training hours, deterministic refit"
+  }
  }
 }

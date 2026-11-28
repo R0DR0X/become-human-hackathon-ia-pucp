@@ -1,25 +1,27 @@
 """Push train/submission_notebook.ipynb as a PRIVATE Kaggle notebook (GPU T4 x2) in train or predict mode.
 
 The pushed copy gets one extra first code cell that writes the repository code it needs (train/common.py,
-train/exp/unet.py, train/exp/t8_eval.py, train/exp/t12_pca.py, train/nb/bh_repro.py, models/manifest.json) into
+train/exp/unet.py, train/exp/t8_eval.py, train/exp/t12_pca.py, train/exp/fam2/fam_b.py, train/exp/t29/zoo.py,
+train/exp/t25/h00.py, train/nb/bh_repro.py, models/manifest.json) into
 /kaggle/working/bh, so the notebook's own root detection finds it; the data comes from the competition input. In
 predict mode the private weights dataset is attached as an input and the notebook finds it under /kaggle/input.
 It never submits.
 
   .venv/bin/python train/nb/kaggle_push.py [--slug bh-t6-notebook] [--smoke]                       # train mode
-  .venv/bin/python train/nb/kaggle_push.py --mode predict --slug bh-t15-predict [--target C10|C1]
+  .venv/bin/python train/nb/kaggle_push.py --mode predict --slug bh-t26-predict [--target C15a|C10|C1]
 """
 import argparse, base64, json, os, subprocess, sys, tempfile
 import nbformat as nbf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FILES = ["train/common.py", "train/exp/unet.py", "train/exp/t8_eval.py", "train/exp/t12_pca.py", "train/nb/bh_repro.py",
+FILES = ["train/common.py", "train/exp/unet.py", "train/exp/t8_eval.py", "train/exp/t12_pca.py",
+         "train/exp/fam2/fam_b.py", "train/exp/t29/zoo.py", "train/exp/t25/h00.py", "train/nb/bh_repro.py",
          "models/manifest.json"]
 p = argparse.ArgumentParser()
 p.add_argument("--slug", default="bh-t6-notebook")
 p.add_argument("--smoke", action="store_true")
 p.add_argument("--mode", choices=["train", "predict"], default="train")
-p.add_argument("--target", choices=["C10", "C1"], default="C10")
+p.add_argument("--target", choices=["C15a", "C10", "C1"], default="C15a")
 p.add_argument("--dataset", default="rodrigopiantoanton/bh-weights", help="weights dataset attached in predict mode")
 a = p.parse_args()
 
