@@ -1,0 +1,58 @@
+# app/web · web de Nina Alerta
+
+Sitio estático sin paso de build (HTML + CSS + módulos ES, fuentes del sistema, sin URLs externas). Lo sirve el
+Worker de Cloudflare como *static assets*; el Worker además responde la API. Diseño: `docs/design-spec/`
+(01 = productor, artboard elegido; 03 = autoridad).
+
+```
+index.html             vista del productor (móvil primero, 390 px)          → js/productor.js
+autoridad/index.html   vista de autoridad (/autoridad/, escritorio 1440 px) → js/autoridad.js + js/mapa.js
+css/base.css           tokens del diseño, niveles, franjas, botones, foco
+css/productor.css · css/autoridad.css
+js/config.js           rutas de la API y del respaldo, enlace del bot de Telegram (vacío = "pronto")
+js/datos.js            carga con respaldo + decodificación zlib+base64 (DecompressionStream "deflate")
+js/niveles.js          niveles 0–3 (colores, nombres), peligros y acciones (= app/engine/config.py)
+js/resumen.js          lógica pura: peor aviso, titulares, ventana de quema, resumen de franjas, ranking
+js/tiempo.js           horas locales de Perú leídas como texto (no depende de la zona del navegador)
+js/ui.js               nodos compartidos (puntos de nivel, franja de 72 h, eje de días, aviso de datos)
+img/                   ilustración 4 tintas, grano de papel 96 px, ícono
+data/                  muestra real (28/11/2026) de salidas/pronostico.json y boletines.json: respaldo y tests
+tests/                 node --test app/web/tests/*.test.js
+```
+
+## Datos
+
+1. `GET /api/pronostico` (esquema `pronostico-3km` v1, `app/engine/README.md`); si falla o no valida →
+   `/data/pronostico.json`. La página dice "Vista previa con datos guardados" cuando usa el respaldo y avisa si el
+   pronóstico tiene más de 9 h (`CONFIG.horasDesactualizado`).
+2. `GET /api/boletines` (`{"emitido_local", "textos": {id: texto}}`) → `/data/boletines.json`. La vista de autoridad
+   muestra `textos.autoridades`.
+3. El productor solo usa `lugares[]` (horario, días, ventana de quema). La autoridad decodifica en el navegador
+   `peligros.<id>.niveles_grilla` (72 × 70 × 35, uint8) y `grilla.elevacion_m` (int16, curvas de 4 000 y 5 000 m).
+   Fila 0 = sur (se dibuja abajo), columna 0 = oeste. Sin `DecompressionStream` el mapa muestra un aviso y la
+   tabla de lugares (equivalente accesible del mapa) sigue funcionando.
+4. Lugar elegido: `?lugar=<id>` > `localStorage["nina-alerta:lugar"]` > Huaraz. Lo comparten las dos vistas.
+
+## Bot de Telegram
+
+`js/config.js` → `telegramBotUrl` (enlace `t.me/<bot>`). Vacío: el botón queda deshabilitado con la nota "estará
+listo pronto". Con enlace, abre `<url>?start=<id del lugar>`, para que el bot sepa qué lugar suscribir.
+
+## Probar en local
+
+```
+cd app/web && python3 -m http.server 8000     # http://127.0.0.1:8000/ y /autoridad/
+node --test app/web/tests/*.test.js            # desde la raíz del repo
+```
+
+Sin la API, la web cae al respaldo de `data/`. Para ver un pronóstico nuevo: copiar `salidas/pronostico.json` y
+`salidas/boletines.json` a `app/web/data/`.
+
+## Lo que necesita el Worker
+
+- Servir `app/web/` como assets; `/autoridad` → `/autoridad/` (`html_handling` por defecto, auto-trailing-slash).
+  No usar `not_found_handling: "single-page-application"`.
+- `GET /api/pronostico` y `GET /api/boletines`: `200`, `Content-Type: application/json; charset=utf-8`, mismo
+  origen (no hace falta CORS), `Cache-Control` corto (p. ej. `public, max-age=300`). En error, un `5xx`/`404` y la
+  web usa el respaldo.
+- Opcional: excluir `tests/` y `README.md` de los assets (`.assetsignore`).

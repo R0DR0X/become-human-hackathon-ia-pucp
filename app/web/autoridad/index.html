@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina Alerta · Autoridades</title>
+<meta name="description" content="Mapa de peligros a 3 km para las próximas 72 horas en Áncash: helada, incendio, viento y aire seco, con ranking de lugares y boletín del día.">
+<meta name="theme-color" content="#fbf4e2">
+<link rel="icon" href="/img/icono.png" type="image/png">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/autoridad.css">
+<script type="module" src="/js/autoridad.js"></script>
+</head>
+<body>
+<a class="saltar" href="#mapa-t">Saltar al mapa</a>
+<a class="saltar" href="#tabla-t">Saltar a la tabla de lugares</a>
+<div class="band" aria-hidden="true"><svg width="100%" height="16"><defs><pattern id="greca" width="60" height="16" patternUnits="userSpaceOnUse"><path d="M0 12h20V4h10v8h30" fill="none" stroke="#a5361f" stroke-width="1.5"/></pattern></defs><rect width="100%" height="16" fill="url(#greca)"/></svg></div>
+<header class="top">
+  <h1 class="brand"><span class="marca">Nina Alerta</span> <span class="zona">Áncash · autoridades</span></h1>
+  <nav class="seg" aria-label="Vista">
+    <a href="/autoridad/" aria-current="page">Autoridad</a>
+    <a href="/" id="ir-productor">Productor</a>
+  </nav>
+  <p class="fresh" id="fresco"><span class="cargando">Cargando el pronóstico…</span></p>
+</header>
+
+<main class="grid">
+  <section class="capas" aria-labelledby="capas-t">
+    <fieldset id="peligros" disabled>
+      <legend class="k" id="capas-t">Amenaza</legend>
+    </fieldset>
+    <h2 class="k">Nivel y acción</h2>
+    <ul class="legend">
+      <li><span class="sw l0"></span>Sin aviso</li>
+      <li><span class="sw l1"></span>1 Moderado · estar atento</li>
+      <li><span class="sw l2"></span>2 Alto · prepararse</li>
+      <li><span class="sw l3"></span>3 Extremo · actuar ya</li>
+    </ul>
+    <p class="note">Lluvia y huaicos no los pronostica este modelo: sigue los avisos de SENAMHI. Trazo inspirado en la pintura Moche; dibujo original.</p>
+  </section>
+
+  <section class="mapwrap" aria-labelledby="mapa-t">
+    <div class="maphead"><h2 id="mapa-t" tabindex="-1">Mapa de peligros</h2><p id="mapa-sub">celdas de 3 km a la hora elegida</p></div>
+    <div class="map" id="mapa-caja">
+      <canvas id="mapa" role="img" aria-label="Mapa: cargando">El mapa necesita un navegador con canvas. La tabla de lugares tiene la misma información en texto.</canvas>
+      <p class="sin-mapa" id="sin-mapa" role="status" hidden></p>
+    </div>
+    <div class="timebar">
+      <div class="tlabel"><label for="hora">Hora del pronóstico</label><output id="hora-txt" for="hora"></output></div>
+      <div class="tmax" id="tmax"></div>
+      <input id="hora" type="range" min="0" max="71" step="1" value="0" disabled>
+      <div id="tdias"></div>
+    </div>
+  </section>
+
+  <aside class="lateral" aria-labelledby="boletin-t">
+    <h2 class="k" id="boletin-t">Boletín de hoy</h2>
+    <div class="boletin" id="boletin"><p class="cargando">Cargando el boletín…</p></div>
+    <h2 class="k tabla-t" id="tabla-t" tabindex="-1">Lugares por nivel</h2>
+    <table id="tabla">
+      <caption class="vh" id="tabla-cap">Lugares ordenados por el nivel más alto en 72 horas</caption>
+      <thead><tr><th scope="col">Lugar</th><th scope="col"><span class="vh">Nivel a la hora elegida: </span><span id="col-ahora">Hora elegida</span></th><th scope="col">Pico en 72 h</th></tr></thead>
+      <tbody id="filas"></tbody>
+    </table>
+    <section class="detail" id="detalle" aria-labelledby="detalle-t" hidden></section>
+  </aside>
+</main>
+</body>
+</html>
