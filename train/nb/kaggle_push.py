@@ -8,7 +8,9 @@ predict mode the private weights dataset is attached as an input and the noteboo
 It never submits.
 
   .venv/bin/python train/nb/kaggle_push.py [--slug bh-t6-notebook] [--smoke]                       # train mode
-  .venv/bin/python train/nb/kaggle_push.py --mode predict --slug bh-t26-predict [--target C15a|C10|C1]
+  .venv/bin/python train/nb/kaggle_push.py --mode predict --slug bh-t26-predict [--target C15a|C10|C1] [--cpu]
+
+--cpu pushes without a GPU (predict mode runs fine on CPU and does not wait in the T4 queue).
 """
 import argparse, base64, json, os, subprocess, sys, tempfile
 import nbformat as nbf
@@ -23,6 +25,7 @@ p.add_argument("--smoke", action="store_true")
 p.add_argument("--mode", choices=["train", "predict"], default="train")
 p.add_argument("--target", choices=["C15a", "C10", "C1"], default="C15a")
 p.add_argument("--dataset", default="rodrigopiantoanton/bh-weights", help="weights dataset attached in predict mode")
+p.add_argument("--cpu", action="store_true", help="no GPU: skip the T4 queue (predict mode)")
 a = p.parse_args()
 
 kaggle = os.path.join(os.path.dirname(sys.executable), "kaggle")
@@ -45,9 +48,9 @@ nb.cells.insert(1, nbf.v4.new_code_cell(boot))
 with tempfile.TemporaryDirectory(prefix="bh_push_") as tmp:
     nbf.write(nb, os.path.join(tmp, "submission_notebook.ipynb"))
     json.dump({"id": f"{user}/{a.slug}", "title": a.slug, "code_file": "submission_notebook.ipynb", "language": "python",
-               "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_internet": False,
+               "kernel_type": "notebook", "is_private": True, "enable_gpu": not a.cpu, "enable_internet": False,
                "competition_sources": ["hackathon-ia-pucp-2026"], "dataset_sources": [a.dataset] if a.mode == "predict" else [], "kernel_sources": []},
               open(os.path.join(tmp, "kernel-metadata.json"), "w"))
-    rc = subprocess.run([kaggle, "kernels", "push", "-p", tmp, "--accelerator", "NvidiaTeslaT4"]).returncode
+    rc = subprocess.run([kaggle, "kernels", "push", "-p", tmp] + ([] if a.cpu else ["--accelerator", "NvidiaTeslaT4"])).returncode
 print("pushed", f"{user}/{a.slug}", a.mode, a.target, "exit", rc)
 sys.exit(rc)
