@@ -25,3 +25,9 @@ docs/refs/
 # Model weights: published separately (Hugging Face or Kaggle dataset), not in git
 models/*.pt
 models/*.safetensors
+
+# Cloudflare Worker (T35)
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.skills/
+cloudflare/.dev.vars
