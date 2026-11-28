@@ -52,6 +52,9 @@ p.add_argument("--hourembed", type=int, default=0, help="T14: dimension of a lea
 p.add_argument("--xbias", type=int, default=0, help="T14: cross-fitted bias: split the training days into K contiguous date "
                "blocks; each block's target and bias channel use the hour/cell bias of the other blocks; validation and "
                "test keep the full-training bias (0 = off; needs --target bias)")
+p.add_argument("--extra-input", default="", help="T23: npz (train/exp/t23/ridge_oof.py) with P = 4 extra fields (RH, T, U, V) "
+               "for every training + test hour (e.g. out-of-fold FBn3 ridge predictions) added as input channels, "
+               "standardized per variable with the training rows' mean/std; its 'split' must equal --split (empty = off)")
 a = p.parse_args()
 assert a.xbias == 0 or (a.xbias > 1 and a.target == "bias"), "--xbias needs K >= 2 and --target bias"
 
@@ -233,6 +236,22 @@ if a.runctx:
     init_idx = np.concatenate([i1, i2]); members = m1 + m2
     Rg = np.stack([Gn[m].mean(0) for m in members]).astype(np.float32)       # mean normalized GFS since init (N,70,35,4)
     lead = (hall / 23.0).astype(np.float32)
+if a.extra_input:
+    # T23 (opt-in): extra fine-grid fields, one row per training + test hour (same order as tall)
+    _ep = a.extra_input
+    if not os.path.exists(_ep):  # e.g. Kaggle dataset mount paths differ between runtimes
+        import glob
+        _hits = glob.glob(f"/kaggle/input/**/{os.path.basename(_ep)}", recursive=True)
+        assert _hits, f"extra-input file not found: {_ep}"
+        _ep = _hits[0]
+    _ez = np.load(_ep)
+    assert str(_ez["split"]) == a.split, ("extra-input was built for split", str(_ez["split"]), "not", a.split)
+    assert _ez["P"].shape == (len(tall), 70, 35, 4) and (_ez["t"].astype(str) == tall).all(), "extra-input rows != hours"
+    En = _ez["P"].astype(np.float32)
+    mu_e = En[:ntr][tr].mean((0, 1, 2)); sd_e = En[:ntr][tr].std((0, 1, 2))
+    En = (En - mu_e) / sd_e
+    print("extra input", _ep, "mean", mu_e.round(3).tolist(), "std", sd_e.round(3).tolist(), flush=True)
+    del _ez
 T = lambda z: torch.tensor(np.ascontiguousarray(z), dtype=torch.float32, device=dev)
 Gn_t = T(Gn).permute(0, 3, 1, 2)                   # (N,4,70,35)
 Xn_t = T(Xn).permute(0, 3, 1, 2)                   # (N,4,17,13)
@@ -263,12 +282,14 @@ if a.xbias:
 L = len(lags)
 UV_t = T(Gall[..., 2:]).permute(0, 3, 1, 2)           # raw GFS U,V on the WRF grid
 slope_t, aspect_t = T(slope)[None], T(aspect)[None]
-NW = (4 if a.wind else 0) + (4 if a.daily else 0) + (9 if a.runctx else 0)
+NW = (4 if a.wind else 0) + (4 if a.daily else 0) + (9 if a.runctx else 0) + (4 if a.extra_input else 0)
 NC = (4 if a.daily else 0) + (4 if a.runctx else 0)
 if a.runctx:
     Rg_t = T(Rg).permute(0, 3, 1, 2); init_t = torch.tensor(init_idx, device=dev); lead_t = T(lead)
 if a.daily:
     Dg_t = T(Dg).permute(0, 3, 1, 2); Dx_t = T(Dx).permute(0, 3, 1, 2)
+if a.extra_input:
+    En_t = T(En).permute(0, 3, 1, 2); del En
 
 
 def make_batch(ii, noise=0.0):
@@ -297,6 +318,8 @@ def make_batch(ii, noise=0.0):
     if a.runctx:
         parts += [Gn_t[init_t[ii]], Rg_t[ii], lead_t[ii][:, None, None, None].expand(B, 1, 70, 35)]
         cextra.append(Xn_t[init_t[ii]])
+    if a.extra_input:
+        parts.append(En_t[ii])                     # T23: no input noise, like the bias channel
     fine = torch.cat(parts, 1)
     coarse = torch.cat([x, hh.expand(B, 2, 17, 13)] + cextra, 1)
     return fine, coarse
