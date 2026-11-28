@@ -13,9 +13,10 @@ submission **C15a** (LB público 0.51077, por defecto) o, con `TARGET = "C10"` /
 | `pca_k75.npz` | Proyección PCA de C10: centro por píxel `mu` (70×35×4) y las 75 primeras componentes `V` (4×2450×75) de los campos WRF de entrenamiento | no |
 | `h00_full.npz` | Modelo de las 00 UTC de C15a: por variable, medias `mu`, desvíos `sd`, media del objetivo `ym` y coeficientes `W` (70×35×13) de la ridge por píxel, 3 MB | no |
 | `fbn3_full_coef.npz` | Coeficientes de FBn3_full para el producto (`app/engine`): `W` (2450 píxeles × 134 variables × 4) y `b` (2450 × 4) en float32, ya con la estandarización incluida (residuo = f · W + b sobre el GFS interpolado), 5 MB. Reajuste determinista de `fam_b.py --split full` con la data oficial: reproduce `FBn3_full_test.npy` en el 99.7 % de los valores (float16) | no |
+| `gltau30_full_coef.npz` | Coeficientes de GLtau30 (miembro del zoo8 de C15a, `train/exp/t29/zoo.py`: un solo ajuste para todas las horas, pendientes globales + armónicos de la hora, peso de los últimos 30 días), la ridge **por defecto** del producto (`app/engine`): `W` (2450 píxeles × 186 variables × 4) float32, `b` (2450 × 4) y `mu`, `sd` (40 grupos × 186), 7 MB. Reajuste determinista con la data oficial (idéntico bit a bit al repetirlo); reproduce `train/exp/out/t29/m_GLtau30_<fold>.npy` en el 99.99 % de los valores (float16) | no |
 
 Se generan con `.venv/bin/python train/nb/build_models.py`, `.venv/bin/python train/nb/build_pca.py`,
-`.venv/bin/python train/nb/build_c15a.py` y (para el producto) `.venv/bin/python -m app.engine construir-fbn3`. Los `.pt` y `.npz` no se suben a GitHub (`.gitignore`).
+`.venv/bin/python train/nb/build_c15a.py` y (para el producto) `.venv/bin/python -m app.engine construir-gltau30` y `construir-fbn3`. Los `.pt` y `.npz` no se suben a GitHub (`.gitignore`).
 
 ## Cómo se arma C15a
 

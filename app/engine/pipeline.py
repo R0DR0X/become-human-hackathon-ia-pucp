@@ -18,15 +18,18 @@ def rss_mb():
 
 
 def modelo_info(run_info):
-    info = {"descripcion": "0.60 · promedio de U-Nets + 0.40 · FBn3 a todas las horas; a las 00 UTC "
-                           "α · modelo de 00 UTC + (1 − α) · mezcla (α de C15a); HR recortada a [0, 100]",
-            "analogo_de": "C15a (Kaggle público 0.51077) sin el zoo de ridges por hora",
-            "pesos": {"unet": K.PESO_UNET, "fbn3": K.PESO_FBN3},
+    r = run_info.get("ridge", K.RIDGE)
+    info = {"descripcion": f"{K.PESO_UNET:.2f} · promedio de U-Nets + {K.PESO_RIDGE:.2f} · {r} a todas las horas; "
+                           "a las 00 UTC α · modelo de 00 UTC + (1 − α) · mezcla (α de C15a); HR recortada a [0, 100]",
+            "analogo_de": f"C15a (Kaggle público 0.51077) con {r} en lugar del zoo8 completo",
+            "ridge": r,
+            "pesos": {"unet": K.PESO_UNET, r.lower(): K.PESO_RIDGE},
             "alpha00": dict(zip(("RH", "T", "U", "V"), [round(a, 4) for a in K.ALPHA00])),
             "miembros_unet": run_info["miembros_unet"]}
     if os.path.exists(BRECHA):
-        b = json.load(open(BRECHA))
-        info["brecha_c15a"] = b.get("resumen")
+        b = json.load(open(BRECHA)).get("resumen") or {}
+        if b.get("ridge") == r:                       # the measured gap belongs to the ridge that ran
+            info["brecha_c15a"] = b
     return info
 
 

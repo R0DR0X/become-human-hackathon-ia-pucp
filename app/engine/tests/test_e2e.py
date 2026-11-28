@@ -12,7 +12,7 @@ DESDE = "2024070500"
 
 
 def need_files():
-    req = [K.ROOT / "data" / "test.npz", K.STATIC, K.FBN3_COEF, K.H00_FILE, K.NORM_STATS, K.MODELS / "F64_s0.pt",
+    req = [K.ROOT / "data" / "test.npz", K.STATIC, K.GLTAU30_COEF, K.H00_FILE, K.NORM_STATS, K.MODELS / "F64_s0.pt",
            K.MODELS / "F64_s1.pt"]
     miss = [str(p) for p in req if not os.path.exists(p)]
     if miss:
@@ -62,10 +62,11 @@ def test_offline_de_punta_a_punta():
     assert res["horas"] == 72 and res["desde_utc"] == DESDE and res["hasta_utc"] == "2024070723"
     assert doc["horas_utc"][0] == DESDE and len(doc["horas_utc"]) == 72
     assert doc["modelo"]["miembros_unet"] == ["F64_s0", "F64_s1"]
+    assert doc["modelo"]["ridge"] == "GLtau30" and doc["modelo"]["pesos"] == {"unet": 0.60, "gltau30": 0.40}
     assert len(doc["lugares"]) == len(K.LUGARES) and set(txt) == {f"{p[0]}.txt" for p in K.LUGARES} | {"autoridades.txt"}
     for k, s in bol["textos"].items():
         assert 100 < len(s) < 4096, (k, len(s))                                  # Telegram's message limit
-        assert s.startswith(K.TITULO) and "No pronostica lluvia" in s
+        assert s.startswith("Nina Alerta · ") and "No pronostica lluvia" in s
     # the levels in the JSON are those of the decoded fields (thresholds applied to the model output)
     from app.engine import hazards as Hz
     T = O.decode_array(doc["campos"]["T_C"])

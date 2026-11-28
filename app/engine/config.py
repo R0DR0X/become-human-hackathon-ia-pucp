@@ -11,12 +11,22 @@ MODELS = Path(os.environ.get("BH_MODELS", ROOT / "models"))
 STATIC = Path(os.environ.get("BH_STATIC", ROOT / "data" / "static.npz"))
 SALIDAS = Path(os.environ.get("BH_SALIDAS", ROOT / "salidas"))   # git-ignored
 FBN3_COEF = MODELS / "fbn3_full_coef.npz"
+GLTAU30_COEF = MODELS / "gltau30_full_coef.npz"
 H00_FILE = MODELS / "h00_full.npz"
 NORM_STATS = MODELS / "norm_stats.npz"
 MANIFEST = MODELS / "manifest.json"
 
-# Nombre y canal del producto: aún no decididos (L68). El texto del boletín usa este título.
-TITULO = os.environ.get("BH_TITULO", "Pronóstico de peligros a 3 km")
+# Nombre del producto (S19): el texto de los boletines empieza con este título.
+TITULO = os.environ.get("BH_TITULO", "Nina Alerta")
+
+# ------------------------------------------------------------------ publicación al Worker (python -m app.engine publicar)
+ENV_TOKEN = "NINA_PUBLISH_TOKEN"     # token Bearer de POST /api/publicar (nunca en el repositorio)
+ENV_URL = "NINA_WORKER_URL"          # URL base del Worker, p. ej. https://nina-alerta.<cuenta>.workers.dev
+PUBLICAR_RUTA = "/api/publicar"
+PUBLICAR_TIMEOUT_S = 30.0
+PUBLICAR_REINTENTOS = 2              # reintentos tras el primer intento (solo 5xx, 429, red o tiempo agotado)
+PUBLICAR_ESPERA_S = 5.0              # espera antes del reintento k (k = 1, 2): ESPERA · 2^(k−1)
+PUBLICAR_MAX_BYTES = 20_000_000      # bajo el límite de 25 MiB por valor de Workers KV
 
 # ------------------------------------------------------------------ GFS en vivo (Open-Meteo, app/gfs_forecast.py)
 HORAS = 72                 # horas de pronóstico que entrega el motor
@@ -25,12 +35,17 @@ CACHE_MAX_EDAD_H = 3.0     # se descarga como mucho cada 3 h (8 descargas/día �
 UTC_OFFSET_H = -5          # hora de Perú (sin horario de verano)
 
 # ------------------------------------------------------------------ modelo del producto
-# C15a (Kaggle 0.51077) = 0.60 ens20 + 0.40 zoo8 + modelo de 00 UTC. El zoo de ridges por hora solo tiene coeficientes
-# para las 8 horas evaluadas y pesaría ~424 MB, así que el producto usa en su lugar FBn3 (la ridge por píxel que
-# también está dentro de zoo8) a todas las horas: 0.60 ens + 0.40 FBn3, y a las 00 UTC el modelo de arranque en frío
-# con los mismos α de C15a. La brecha medida contra C15a en V1/VM está en app/engine/brecha_c15a.json.
+# C15a (Kaggle 0.51077) = 0.60 ens20 + 0.40 zoo8 + modelo de 00 UTC. El zoo8 completo solo tiene coeficientes para
+# las 8 horas evaluadas y pesaría ~424 MB, así que el producto usa UNA de sus ridges a todas las horas:
+#   GLtau30 (por defecto): ridge por celda GFS con pendientes globales + armónicos de la hora y peso de los últimos
+#            30 días, un solo ajuste para todas las horas (models/gltau30_full_coef.npz, 7 MB);
+#   FBn3   : ridge por píxel (models/fbn3_full_coef.npz, 5 MB), la del motor T33.
+# producto = 0.60 ens + 0.40 ridge, y a las 00 UTC el modelo de arranque en frío con los α de C15a.
+# La brecha medida contra C15a en V1/VM está en app/engine/brecha_c15a.json.
+RIDGES = ("GLtau30", "FBn3")
+RIDGE = os.environ.get("BH_RIDGE", "GLtau30")
 PESO_UNET = 0.60
-PESO_FBN3 = 0.40
+PESO_RIDGE = 0.40
 ALPHA00 = (0.561520130518012, 0.9739830364732989, 0.9718594292208196, 0.9602368633980283)   # RH, T, U, V (manifest c15a)
 FBN3_LAMBDA = {"RH": 0.03, "T": 0.003, "U": 0.03, "V": 0.03}   # λ / n de FBn3_full (manifest c15a.fbn3)
 

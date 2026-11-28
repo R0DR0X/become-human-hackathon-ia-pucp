@@ -1,0 +1,16 @@
+# Nina Alerta · 4 corridas al día, ~5 h después de cada ciclo del GFS (00, 06, 12 y 18 UTC), cuando Open-Meteo ya
+# tiene el ciclo nuevo: 05:15, 11:15, 17:15 y 23:15 UTC (00:15, 06:15, 12:15 y 18:15 hora de Perú).
+# Plantilla: NO instalada ni habilitada (ver app/engine/README.md).
+[Unit]
+Description=Nina Alerta: pronóstico 4 veces al día tras cada ciclo del GFS
+
+[Timer]
+OnCalendar=*-*-* 05,11,17,23:15:00 UTC
+# si la PC estaba apagada a esa hora, corre al encender
+Persistent=true
+RandomizedDelaySec=120
+AccuracySec=1min
+Unit=nina-alerta.service
+
+[Install]
+WantedBy=timers.target

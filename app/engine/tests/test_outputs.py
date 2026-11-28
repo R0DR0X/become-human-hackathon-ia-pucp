@@ -75,7 +75,8 @@ def test_validacion_rechaza_documentos_malos():
 
 
 def test_mezcla_del_producto_igual_a_assemble_de_C15a():
-    """At the scored hours the product blend is bh_repro.assemble (the C15a recipe) with members [ens, FBn3]."""
+    """At the scored hours the product blend is bh_repro.assemble (the C15a recipe) with members [ens, ridge]
+    (ridge = GLtau30 by default, or FBn3)."""
     sys.path.insert(0, str(K.ROOT / "train" / "nb"))
     try:
         from bh_repro import assemble
@@ -89,7 +90,7 @@ def test_mezcla_del_producto_igual_a_assemble_de_C15a():
     ens, fb = mk(), mk()
     m0 = np.array([k.endswith("00") for k in t])
     H0 = mk()[m0]
-    Q = assemble([ens, fb], [K.PESO_UNET, K.PESO_FBN3], H0, t, np.array(K.ALPHA00))
+    Q = assemble([ens, fb], [K.PESO_UNET, K.PESO_RIDGE], H0, t, np.array(K.ALPHA00))
     P = combine(ens, fb, H0, m0)
     sc = np.array([int(k[-2:]) % 3 == 0 for k in t])
     assert np.abs(P[sc] - Q[sc]).max() < 1e-4
