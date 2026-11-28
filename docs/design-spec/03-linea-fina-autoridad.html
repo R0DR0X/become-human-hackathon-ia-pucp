@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina Alerta · Línea fina · Autoridad</title>
+<style>
+  :root {
+    --paper: #fbf4e2; --cream: #f3e6c4; --line: #a5361f; --ink: #3d140d; --muted: #6b3a2c; --slate: #2f4a5c;
+    --focus: #1d5fd1; --l0: #f1e8cf; --l0-ink: #3d140d; --l1: #e2b04a; --l1-ink: #3a2600; --l2: #c8642a; --l2-ink: #ffffff; --l3: #a5361f; --l3-ink: #ffffff;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 var(--font); color: var(--ink); background: var(--paper); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  .band { height: 16px; flex: none; background: var(--paper); border-bottom: 1.5px solid var(--line); }
+  .band svg { display: block; width: 100%; height: 16px; }
+  header.top { display: flex; align-items: center; gap: 22px; padding: 10px 24px; border-bottom: 1.5px solid var(--line); flex: none; }
+  .brand strong { font: 600 24px/1 var(--serif); }
+  .brand span { color: var(--muted); margin-left: 10px; }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 7px 16px; border-radius: 999px; font: inherit; color: var(--line); cursor: pointer; min-height: 36px; font-weight: 600; }
+  .seg button[aria-pressed="true"] { background: var(--line); color: #fff; }
+  .fresh { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+  .fresh b { color: var(--ink); }
+  main { display: grid; grid-template-columns: 250px minmax(0, 1fr) 420px; flex: 1; min-height: 0; }
+  nav.layers { padding: 18px 16px; border-right: 1.5px solid var(--line); overflow: auto; }
+  h2.k { font: 600 13px/1.2 var(--font); text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin: 0 0 10px; }
+  .layer { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; margin-bottom: 6px; border: 1.5px solid transparent; border-radius: 10px; background: transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; min-height: 44px; }
+  .layer[aria-checked="true"] { border-color: var(--line); background: var(--cream); }
+  .layer small { display: block; color: var(--muted); font-size: 12px; }
+  .legend { margin-top: 16px; font-size: 13px; }
+  .legend div { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .sw { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); flex: none; }
+  .note { margin-top: 16px; font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
+  section.mapwrap { display: flex; flex-direction: column; min-width: 0; }
+  .maphead { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 4px; }
+  .maphead h1 { font: 600 22px/1.2 var(--serif); margin: 0; }
+  .maphead p { margin: 0; color: var(--muted); }
+  .map { flex: 1; display: grid; place-items: center; padding: 4px 20px; min-height: 0; }
+  .map svg { height: 100%; max-height: 640px; width: auto; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .timebar { padding: 8px 20px 14px; border-top: 1.5px solid var(--line); }
+  .timebar label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .timebar label b { color: var(--ink); font-size: 16px; }
+  .timebar input { width: 100%; accent-color: var(--line); min-height: 28px; }
+  .days { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 12px; color: var(--muted); }
+  .days span { border-left: 1.5px solid var(--line); padding-left: 6px; }
+  aside { border-left: 1.5px solid var(--line); padding: 18px 20px; overflow: auto; }
+  .summary { font: 400 16px/1.5 var(--serif); margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px; border-bottom: 1.5px solid var(--line); }
+  td { padding: 8px 6px; border-bottom: 1px solid rgba(165, 54, 31, .25); vertical-align: top; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  tr.row { cursor: pointer; }
+  tr.row[aria-selected="true"] td { background: var(--cream); }
+  .lv { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .lv .d { display: inline-flex; gap: 2px; }
+  .lv .d i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line); }
+  .lv .d i.on { background: var(--line); }
+  .act { display: block; color: var(--muted); font-size: 12.5px; }
+  .detail { margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; }
+  .detail h3 { font: 600 18px/1.2 var(--serif); margin: 0 0 2px; }
+  .detail p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .strip { display: grid; grid-template-columns: repeat(72, 1fr); height: 20px; border: 1.5px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .strip i { display: block; }
+  .striplab { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .btn { border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 10px; padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+  .btn.ghost { background: transparent; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="band" aria-hidden="true"><svg viewBox="0 0 1440 16" preserveAspectRatio="none"><path d="M0 12 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20 v-8 h10 v8 h20" fill="none" stroke="#a5361f" stroke-width="1.5"/></svg></div>
+<header class="top">
+  <div class="brand"><strong>Nina Alerta</strong><span>Callejón de Huaylas · Áncash</span></div>
+  <div class="seg" role="group" aria-label="Vista"><button type="button" aria-pressed="true">Autoridad</button><button type="button" aria-pressed="false">Productor</button></div>
+  <p class="fresh">Pronóstico emitido <b>vie 28 nov, 06:10</b> · válido 72 h<br>GFS 00 UTC · modelo Become Human, celdas de 3 km</p>
+</header>
+<main>
+  <nav class="layers" aria-label="Amenazas">
+    <h2 class="k" id="lh">Amenaza</h2>
+    <div role="radiogroup" aria-labelledby="lh" id="layers"></div>
+    <div class="legend"><h2 class="k">Nivel y acción</h2>
+      <div><span class="sw" style="background:var(--l0)"></span>Sin aviso</div>
+      <div><span class="sw" style="background:var(--l1)"></span>1 Moderado · estar atento</div>
+      <div><span class="sw" style="background:var(--l2)"></span>2 Alto · prepararse</div>
+      <div><span class="sw" style="background:var(--l3)"></span>3 Extremo · actuar ya</div>
+    </div>
+    <p class="note">Lluvia y huaicos no los predice este modelo (ver SENAMHI). Trazo inspirado en la pintura Moche; dibujo original.</p>
+  </nav>
+  <section class="mapwrap" aria-labelledby="mt">
+    <div class="maphead"><h1 id="mt">Peligro de incendio</h1><p id="ms">celdas de 3 km a la hora elegida</p></div>
+    <div class="map"><svg id="map" viewBox="0 0 350 700" role="img" aria-labelledby="mt ms"></svg></div>
+    <div class="timebar">
+      <label for="hour"><span>Hora del pronóstico</span><b id="hourlab"></b></label>
+      <input id="hour" type="range" min="0" max="71" value="13">
+      <div class="days"><span>Vie 28 nov</span><span>Sáb 29 nov</span><span>Dom 30 nov</span></div>
+    </div>
+  </section>
+  <aside aria-labelledby="ah">
+    <h2 class="k" id="ah">Boletín de hoy</h2>
+    <p class="summary"><b>Helada extrema</b> sobre 3 800 m en Recuay, Cátac y Olleros esta madrugada, y <b>peligro alto de incendio</b> por la tarde en las laderas de Carhuaz, Marcará y Yungay. Suspender quemas agrícolas de 10:00 a 17:00.</p>
+    <table><thead><tr><th scope="col">Distrito</th><th scope="col">Nivel</th><th scope="col" class="num">Pico</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="detail" id="detail" aria-live="polite"></div>
+  </aside>
+</main>
+<script>
+(function () {
+  var NR = 70, NC = 35, CS = 10, LAT0 = -10.26, LAT1 = -8.40, LON0 = -78.03, LON1 = -77.10;
+  var places = [["Caraz", -9.05, -77.81, 2256], ["Yungay", -9.14, -77.75, 2458], ["Mancos", -9.19, -77.71, 2550], ["Carhuaz", -9.28, -77.65, 2650], ["Marcará", -9.33, -77.60, 2750], ["Huaraz", -9.53, -77.53, 3052], ["Olleros", -9.67, -77.47, 3448], ["Recuay", -9.72, -77.45, 3394], ["Cátac", -9.80, -77.43, 3560], ["Chavín de Huántar", -9.59, -77.18, 3177], ["Huari", -9.35, -77.17, 3149], ["Pomabamba", -8.82, -77.46, 2950], ["Chiquián", -10.15, -77.16, 3400]];
+  var hazards = [["fire", "Incendio", "aire seco + viento"], ["frost", "Helada", "bajo 0 °C"], ["wind", "Viento fuerte", "más de 10 m/s"], ["dry", "Aire muy seco", "humedad bajo 20 %"], ["cold", "Frío extremo", "sensación bajo −5 °C"]];
+  var icons = { fire: "M8 1c1 3 4 4 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-4 0-7z", frost: "M8 1v14M2 4.5l12 7M14 4.5l-12 7", wind: "M1 6h9a2 2 0 1 0-2-2M1 10h12a2 2 0 1 1-2 2", dry: "M8 1C5 6 4 8 4 10a4 4 0 0 0 8 0c0-2-1-4-4-9z", cold: "M8 2v8a3 3 0 1 0 0.01 0" };
+  var actions = { fire: ["", "Vigilar quemas", "Suspender quemas", "Prohibir quemas y alertar brigadas"], frost: ["", "Revisar cultivos", "Cubrir cultivos y abrigar animales", "Activar plan de heladas"], wind: ["", "Asegurar techos", "Evitar trabajos en altura", "Cerrar accesos de montaña"], dry: ["", "Hidratarse", "Regar al amanecer", "Avisar a centros de salud"], cold: ["", "Abrigar a niños y mayores", "Refugio para el ganado", "Activar albergues"] };
+  var NAMES = ["Sin aviso", "Moderado", "Alto", "Extremo"], DAYS = ["Vie 28", "Sáb 29", "Dom 30", "Lun 1"];
+  var COL = ["var(--l0)", "var(--l1)", "var(--l2)", "var(--l3)"];
+  function rowOf(lat) { return (lat - LAT0) / (LAT1 - LAT0) * (NR - 1); }
+  function colOf(lon) { return (lon - LON0) / (LON1 - LON0) * (NC - 1); }
+  function seg(r, c, r1, c1, r2, c2) { var dr = r2 - r1, dc = c2 - c1, t = ((r - r1) * dr + (c - c1) * dc) / (dr * dr + dc * dc); t = Math.max(0, Math.min(1, t)); var a = r - (r1 + t * dr), b = c - (c1 + t * dc); return Math.sqrt(a * a + b * b); }
+  function elev(r, c) { return Math.max(300, 2200 + (45 - r) * 30 + 3300 * Math.exp(-Math.pow(seg(r, c, 52, 17, 14, 29) / 4.2, 2)) + 1900 * Math.exp(-Math.pow(seg(r, c, 58, 2, 8, 15) / 4.5, 2)) + 900 * Math.exp(-Math.pow(seg(r, c, 60, 30, 5, 34) / 6, 2)) + (c < 6 ? -(6 - c) * 260 : 0) + 120 * Math.sin(r * 0.9 + c * 1.7) + 80 * Math.cos(r * 1.9 - c * 0.6)); }
+  var E = []; for (var r = 0; r < NR; r++) { E[r] = []; for (var c = 0; c < NC; c++) E[r][c] = elev(r, c); }
+  function local(h) { return (h + 1) % 24; }
+  function level(hz, e, h, r, c) {
+    var lh = local(h), day = Math.floor((h + 1) / 24), di = Math.cos((lh - 15) / 24 * 2 * Math.PI);
+    var T = 22 - 0.0065 * (e - 2000) + 7 * di - day * 0.8, RH = Math.max(6, 55 - 30 * di + (e - 2800) / 100 + day * 2), W = 2.5 + Math.max(0, e - 3000) / 300 + 2.2 * Math.max(0, di) + 0.6 * Math.sin(c + r * 0.3), v;
+    if (hz === "frost") v = T > 2 ? 0 : T > 0 ? 1 : T > -3 ? 2 : 3;
+    else if (hz === "wind") v = W < 7 ? 0 : W < 10 ? 1 : W < 13 ? 2 : 3;
+    else if (hz === "dry") v = RH > 30 ? 0 : RH > 20 ? 1 : RH > 12 ? 2 : 3;
+    else if (hz === "cold") { var wc = T - 1.2 * W; v = wc > 0 ? 0 : wc > -5 ? 1 : wc > -10 ? 2 : 3; }
+    else { var f = (e > 2300 && e < 4300 ? 1 : 0) * (Math.max(0, 35 - RH) / 5 + W / 3); v = f < 2.8 ? 0 : f < 3.3 ? 1 : f < 4.0 ? 2 : 3; }
+    return { v: v, T: T, RH: RH, W: W };
+  }
+  var state = { hz: "fire", h: 13, sel: "Carhuaz" }, NS = "http://www.w3.org/2000/svg", svg = document.getElementById("map"), cells = [];
+  for (var a = 0; a < NR; a++) for (var b = 0; b < NC; b++) { var q = document.createElementNS(NS, "rect"); q.setAttribute("x", b * CS); q.setAttribute("y", (NR - 1 - a) * CS); q.setAttribute("width", CS); q.setAttribute("height", CS); q.setAttribute("stroke", "rgba(165,54,31,.12)"); q.setAttribute("stroke-width", ".5"); svg.appendChild(q); cells.push([q, a, b]); }
+  var contours = document.createElementNS(NS, "g"); contours.setAttribute("fill", "none"); contours.setAttribute("stroke", "#a5361f"); contours.setAttribute("stroke-width", "1"); contours.setAttribute("opacity", ".55"); svg.appendChild(contours);
+  [4000, 5000].forEach(function (lev) { for (var a2 = 0; a2 < NR - 1; a2++) for (var b2 = 0; b2 < NC - 1; b2++) { var s1 = E[a2][b2] >= lev, s2 = E[a2][b2 + 1] >= lev, s3 = E[a2 + 1][b2] >= lev; if (s1 !== s2) { var l = document.createElementNS(NS, "line"); l.setAttribute("x1", b2 * CS + CS); l.setAttribute("x2", b2 * CS + CS); l.setAttribute("y1", (NR - 1 - a2) * CS); l.setAttribute("y2", (NR - a2) * CS); contours.appendChild(l); } if (s1 !== s3) { var l2 = document.createElementNS(NS, "line"); l2.setAttribute("x1", b2 * CS); l2.setAttribute("x2", b2 * CS + CS); l2.setAttribute("y1", (NR - 1 - a2) * CS); l2.setAttribute("y2", (NR - 1 - a2) * CS); contours.appendChild(l2); } } });
+  places.forEach(function (pl) { var x = colOf(pl[2]) * CS + 5, y = (NR - 1 - rowOf(pl[1])) * CS + 5, left = x > 240; var g = document.createElementNS(NS, "g"); var d = document.createElementNS(NS, "circle"); d.setAttribute("cx", x); d.setAttribute("cy", y); d.setAttribute("r", 4); d.setAttribute("fill", "#fbf4e2"); d.setAttribute("stroke", "#3d140d"); d.setAttribute("stroke-width", 2); var t = document.createElementNS(NS, "text"); t.setAttribute("x", left ? x - 7 : x + 7); t.setAttribute("y", y + 4); if (left) t.setAttribute("text-anchor", "end"); t.setAttribute("font-size", 11.5); t.setAttribute("font-weight", 700); t.setAttribute("fill", "#3d140d"); t.setAttribute("paint-order", "stroke"); t.setAttribute("stroke", "#fbf4e2"); t.setAttribute("stroke-width", 3); t.textContent = pl[0]; g.appendChild(d); g.appendChild(t); svg.appendChild(g); });
+  var lg = document.getElementById("layers");
+  hazards.forEach(function (hz) { var bt = document.createElement("button"); bt.type = "button"; bt.className = "layer"; bt.setAttribute("role", "radio"); bt.dataset.hz = hz[0]; bt.innerHTML = '<svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="' + icons[hz[0]] + '" fill="none" stroke="#a5361f" stroke-width="1.4" stroke-linecap="round"/></svg><span>' + hz[1] + "<small>" + hz[2] + "</small></span>"; bt.addEventListener("click", function () { state.hz = hz[0]; render(); }); lg.appendChild(bt); });
+  lg.addEventListener("keydown", function (e) { var ids = hazards.map(function (h) { return h[0]; }), i = ids.indexOf(state.hz); if (e.key === "ArrowDown" || e.key === "ArrowRight") i = (i + 1) % ids.length; else if (e.key === "ArrowUp" || e.key === "ArrowLeft") i = (i + ids.length - 1) % ids.length; else return; e.preventDefault(); state.hz = ids[i]; render(); lg.querySelector('[data-hz="' + ids[i] + '"]').focus(); });
+  document.getElementById("hour").addEventListener("input", function (e) { state.h = +e.target.value; render(); });
+  document.querySelectorAll(".seg button").forEach(function (bt) { bt.addEventListener("click", function () { document.querySelectorAll(".seg button").forEach(function (x) { x.setAttribute("aria-pressed", x === bt ? "true" : "false"); }); }); });
+  function hl(h) { var lh = local(h); return DAYS[Math.floor((h + 1) / 24)] + " · " + (lh < 10 ? "0" : "") + lh + ":00"; }
+  function pLev(pl, h) { return level(state.hz, pl[3], h, Math.round(rowOf(pl[1])), Math.round(colOf(pl[2]))); }
+  function dots(n) { var s = ""; for (var i = 1; i <= 3; i++) s += "<i" + (i <= n ? " class='on'" : "") + "></i>"; return "<span class='d' aria-hidden='true'>" + s + "</span>"; }
+  function render() {
+    var hz = hazards.filter(function (x) { return x[0] === state.hz; })[0];
+    lg.querySelectorAll(".layer").forEach(function (bt) { var on = bt.dataset.hz === state.hz; bt.setAttribute("aria-checked", on); bt.tabIndex = on ? 0 : -1; });
+    document.getElementById("mt").textContent = "Peligro de " + hz[1].toLowerCase();
+    document.getElementById("hourlab").textContent = hl(state.h);
+    cells.forEach(function (k) { k[0].setAttribute("fill", COL[level(state.hz, E[k[1]][k[2]], state.h, k[1], k[2]).v]); });
+    var list = places.map(function (pl) { var pk = 0, ph = 0; for (var h = 0; h < 72; h++) { var L = pLev(pl, h); if (L.v > pk) { pk = L.v; ph = h; } } return { pl: pl, pk: pk, ph: ph }; }).filter(function (x) { return x.pk > 0; }).sort(function (a, b) { return b.pk - a.pk || a.ph - b.ph; });
+    var tb = document.getElementById("rows"); tb.innerHTML = list.length ? "" : "<tr><td colspan='3'>Ningún distrito con aviso en las próximas 72 h.</td></tr>";
+    list.forEach(function (x) { var tr = document.createElement("tr"); tr.className = "row"; tr.tabIndex = 0; tr.setAttribute("aria-selected", x.pl[0] === state.sel); tr.innerHTML = "<td><b>" + x.pl[0] + "</b><span class='act'>" + actions[state.hz][x.pk] + "</span></td><td><span class='lv'>" + dots(x.pk) + x.pk + " " + NAMES[x.pk] + "</span></td><td class='num'>" + hl(x.ph) + "</td>"; function pick() { state.sel = x.pl[0]; render(); } tr.addEventListener("click", pick); tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }); tb.appendChild(tr); });
+    var sel = places.filter(function (p) { return p[0] === state.sel; })[0], st = ""; for (var h2 = 0; h2 < 72; h2++) st += "<i style='background:" + COL[pLev(sel, h2).v] + "'></i>";
+    var now = pLev(sel, state.h);
+    document.getElementById("detail").innerHTML = "<h3>" + sel[0] + " · " + sel[3].toLocaleString("es-PE") + " m</h3><p>" + hl(state.h) + ": " + Math.round(now.T) + " °C, humedad " + Math.round(now.RH) + " %, viento " + now.W.toFixed(0) + " m/s</p><div class='strip' role='img' aria-label='Nivel por hora en 72 horas'>" + st + "</div><div class='striplab'><span>Vie 28</span><span>Sáb 29</span><span>Dom 30</span></div><div class='actions'><button class='btn' type='button'>Enviar aviso a " + sel[0] + "</button><button class='btn ghost' type='button'>Boletín PDF</button></div>";
+  }
+  render();
+})();
+</script>
+</body>
+</html>
