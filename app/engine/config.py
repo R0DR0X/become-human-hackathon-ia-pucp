@@ -26,7 +26,7 @@ PUBLICAR_RUTA = "/api/publicar"
 PUBLICAR_TIMEOUT_S = 30.0
 PUBLICAR_REINTENTOS = 2              # reintentos tras el primer intento (solo 5xx, 429, red o tiempo agotado)
 PUBLICAR_ESPERA_S = 5.0              # espera antes del reintento k (k = 1, 2): ESPERA · 2^(k−1)
-PUBLICAR_MAX_BYTES = 20_000_000      # bajo el límite de 25 MiB por valor de Workers KV
+PUBLICAR_MAX_BYTES = 4_999_999       # el Worker (cloudflare/src/api.ts) responde 413 desde 5 000 000 bytes
 
 # ------------------------------------------------------------------ GFS en vivo (Open-Meteo, app/gfs_forecast.py)
 HORAS = 72                 # horas de pronóstico que entrega el motor

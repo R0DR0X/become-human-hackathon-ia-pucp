@@ -162,7 +162,7 @@ es `bh_repro.assemble` extendida a todas las horas (un test lo comprueba).
   "2026-11-28T23:15:04Z"}` (`generado` = hora UTC del envío, ISO 8601) y cabeceras
   `Authorization: Bearer $NINA_PUBLISH_TOKEN`, `Content-Type: application/json; charset=utf-8`.
 - La URL sale de `--url` o de `NINA_WORKER_URL`; exige `https` salvo `localhost` / `127.0.0.1`. El token solo se lee
-  del entorno y nunca se imprime. Máximo 20 MB de cuerpo (Workers KV admite 25 MiB por valor); sin `--campos` pesa
+  del entorno y nunca se imprime. Máximo 5 MB de cuerpo (el Worker responde 413 desde 5 000 000 bytes); sin `--campos` pesa
   ~100 KB.
 - 2xx: imprime `{"estado", "intentos", "bytes", "endpoint", "respuesta"}` y sale con 0. 401/403: error inmediato
   ("revisa NINA_PUBLISH_TOKEN"); otros 4xx (p. ej. 400): error inmediato con la respuesta del Worker; 5xx, 429, error

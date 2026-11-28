@@ -1,0 +1,4 @@
+# Copiar a .dev.vars (ignorado por git) para `npx wrangler dev` en local. Valores de prueba, nunca los reales.
+PUBLISH_TOKEN=token-local-de-prueba
+TELEGRAM_BOT_TOKEN=000000:token-local-de-prueba
+TELEGRAM_WEBHOOK_SECRET=secreto-local-de-prueba
