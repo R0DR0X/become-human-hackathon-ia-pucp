@@ -1,0 +1,10 @@
+# T31: U-Net that corrects the out-of-fold 24-hour zoo8 (Z, unet.py --base-npz) vs same-session default twins (B),
+# W64 / lr 1e-3 family (as T14B / T23B), 2 seeds x V1/VM, validation only. Paths relative to /content/bh on the Colab VM.
+--name T31Z_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --base-npz base/zoo8oof_v1.npz
+--name T31B_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T31Z_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --base-npz base/zoo8oof_vm.npz
+--name T31B_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T31Z_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --base-npz base/zoo8oof_v1.npz
+--name T31B_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T31Z_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --base-npz base/zoo8oof_vm.npz
+--name T31B_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM

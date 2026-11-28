@@ -55,8 +55,13 @@ p.add_argument("--xbias", type=int, default=0, help="T14: cross-fitted bias: spl
 p.add_argument("--extra-input", default="", help="T23: npz (train/exp/t23/ridge_oof.py) with P = 4 extra fields (RH, T, U, V) "
                "for every training + test hour (e.g. out-of-fold FBn3 ridge predictions) added as input channels, "
                "standardized per variable with the training rows' mean/std; its 'split' must equal --split (empty = off)")
+p.add_argument("--base-npz", default="", help="T31: npz (train/exp/t31/zoo_oof.py) with D = base - interpolated GFS (float16) "
+               "for every training + test hour (e.g. the out-of-fold hour-local ridge zoo8); replaces the base (GFS + "
+               "bias), so the target is Y - base and the output is base + residual; the inputs (incl. the bias "
+               "channel of --target) are unchanged; its 'split' must equal --split (empty = off)")
 a = p.parse_args()
 assert a.xbias == 0 or (a.xbias > 1 and a.target == "bias"), "--xbias needs K >= 2 and --target bias"
+assert not a.base_npz or not (a.xbias or a.thermo), "--base-npz cannot be combined with --xbias or --thermo"
 
 torch.manual_seed(a.seed); np.random.seed(a.seed)
 dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -183,6 +188,23 @@ else:
     corr = np.zeros((24,) + Gall.shape[1:], np.float32)
     base = Gall.copy()
 base = base.astype(np.float32)
+if a.base_npz:
+    # T31 (opt-in): the base is the given per-hour fields (Gall is the plain interpolated GFS here: no --thermo)
+    _bp = a.base_npz
+    if not os.path.exists(_bp):  # e.g. Kaggle dataset mount paths differ between runtimes
+        import glob
+        _hits = glob.glob(f"/kaggle/input/**/{os.path.basename(_bp)}", recursive=True)
+        assert _hits, f"base-npz file not found: {_bp}"
+        _bp = _hits[0]
+    _bz = np.load(_bp)
+    assert str(_bz["split"]) == a.split, ("base-npz was built for split", str(_bz["split"]), "not", a.split)
+    assert _bz["D"].shape == (len(tall), 70, 35, 4) and (_bz["t"].astype(str) == tall).all(), "base-npz rows != hours"
+    base = (Gall + _bz["D"].astype(np.float32)).astype(np.float32)
+    assert np.isfinite(base).all(), "base-npz has non-finite values"
+    _sb = score(base[:ntr][tr], Ytr[tr], d["ttr"][tr])
+    print("base-npz", _bp, "train rows (scored hours) score", round(_sb[0], 5), _sb[1],
+          "held-out", score(base[:ntr][va], Ytr[va], d["ttr"][va])[0] if va.any() else None, flush=True)
+    del _bz
 
 mu_g = G_tr[tr].mean((0, 1, 2)); sd_g = G_tr[tr].std((0, 1, 2))
 mu_x = Xall[:ntr][tr].mean((0, 1, 2)); sd_x = Xall[:ntr][tr].std((0, 1, 2))
