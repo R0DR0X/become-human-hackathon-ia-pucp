@@ -59,9 +59,26 @@ p.add_argument("--base-npz", default="", help="T31: npz (train/exp/t31/zoo_oof.p
                "for every training + test hour (e.g. the out-of-fold hour-local ridge zoo8); replaces the base (GFS + "
                "bias), so the target is Y - base and the output is base + residual; the inputs (incl. the bias "
                "channel of --target) are unchanged; its 'split' must equal --split (empty = off)")
+p.add_argument("--recency-tau", type=float, default=0, help="T44: loss weight of every training sample max(F, "
+               "exp(-age / D)) with D = this value and age = days before the context's last training day; the "
+               "per-(hour, cell) bias of --target bias (base and bias channel) uses the same weights (0 = off)")
+p.add_argument("--recency-floor", type=float, default=0.15, help="T44: floor F of the --recency-tau weights")
+p.add_argument("--skip-hours", default="", help="T44: comma-separated UTC hours left out of the loss (their samples are "
+               "not training targets); they stay as inputs / lags and in the bias (empty = off)")
+p.add_argument("--var-weights", default="", help="T44: 4 fixed loss weights for RH,T,U,V that multiply the per-variable "
+               "MSE of the C-normalised residual, normalised to mean 1 (1/r_v gives the metric-aligned 1/(C_v^2 r_v) "
+               "on the raw MSE; empty = off)")
 a = p.parse_args()
 assert a.xbias == 0 or (a.xbias > 1 and a.target == "bias"), "--xbias needs K >= 2 and --target bias"
 assert not a.base_npz or not (a.xbias or a.thermo), "--base-npz cannot be combined with --xbias or --thermo"
+assert a.recency_tau >= 0, "--recency-tau must be >= 0"
+assert not a.recency_tau or a.target == "bias", "--recency-tau needs --target bias"
+assert 0 <= a.recency_floor <= 1, "--recency-floor must be in [0, 1]"
+skip_h = [int(x) for x in a.skip_hours.split(",")] if a.skip_hours else []
+assert all(0 <= x < 24 for x in skip_h), "--skip-hours must be UTC hours 0..23"
+vw = [float(x) for x in a.var_weights.split(",")] if a.var_weights else []
+assert not a.var_weights or (len(vw) == 4 and min(vw) > 0), "--var-weights needs 4 values > 0"
+assert not (a.var_weights and a.metricloss), "--var-weights cannot be combined with --metricloss"
 
 torch.manual_seed(a.seed); np.random.seed(a.seed)
 dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -131,10 +148,23 @@ if a.shiftw > 0:
     print("shift weights: mean %.2f max %.2f  top-month share" % (sw[src].mean(), sw[src].max()),
           {m: round(float(sw[src][np.array([int(k[4:6]) for k in d["ttr"][src]]) == m].mean()), 2) for m in range(2, 7)}, flush=True)
 
+rw = None
+if a.recency_tau:
+    # T44 (opt-in): smooth bounded recency weights per training day (age 0 = the context's last training day)
+    import pandas as pd
+    _dd = pd.to_datetime([k[:8] for k in d["ttr"]], format="%Y%m%d")
+    _age = np.asarray((_dd[tr].max() - _dd).days, np.float64)
+    rw = np.maximum(a.recency_floor, np.exp(-np.maximum(_age, 0) / a.recency_tau)).astype(np.float32)
+    _wd = rw[tr][np.unique(np.asarray(_dd[tr]), return_index=True)[1]]
+    print("recency weights: last training day", _dd[tr].max().date(), "min %.3f mean %.3f" % (rw[tr].min(), rw[tr].mean()),
+          "effective days %.1f of %d" % (_wd.sum() ** 2 / (_wd ** 2).sum(), len(_wd)), flush=True)
+
 # baseline (from training split only)
 G_tr = Gall[:ntr]
 if a.target == "bias":
     _h = hours(d["ttr"]); _w = sw if a.shiftbias else np.ones(ntr, np.float32)
+    if rw is not None:
+        _w = _w * rw                                # T44: recency-weighted hour/cell bias
     corr = np.stack([np.average((Ytr - G_tr)[tr & (_h == k)], axis=0, weights=_w[tr & (_h == k)]) for k in range(24)])
     base = Gall + corr[hall]
     if a.xbias:
@@ -456,9 +486,18 @@ if a.ema_extra:                                    # T10 (opt-in): deepcopy cons
 tr_i = np.concatenate([np.where(tr)[0], pseudo_i])
 wts_t = torch.ones(len(tall), device=dev)
 wts_t[:ntr] = torch.tensor(sw, device=dev)                       # covariate-shift weights first
+if rw is not None:
+    wts_t[:ntr] *= torch.tensor(rw, device=dev)                  # T44: recency weights
 wts_t[torch.tensor(pseudo_i, device=dev, dtype=torch.long)] *= a.pseudo_weight   # then pseudo-label weight
 if a.scoredw != 1:
     wts_t[torch.tensor(hall % 3 == 0, device=dev)] *= a.scoredw
+if skip_h:
+    tr_i = tr_i[~np.isin(hall[tr_i], skip_h)]                    # T44: no training targets at these hours
+    print("skip-hours", skip_h, "training rows", len(tr_i), flush=True)
+vw_t = None
+if vw:
+    vw_t = torch.tensor(np.array(vw) / np.mean(vw), dtype=torch.float32, device=dev)   # T44: mean 1
+    print("var-weights RH,T,U,V", vw_t.cpu().numpy().round(4).tolist(), flush=True)
 steps = a.epochs * int(np.ceil(len(tr_i) / a.bs))
 opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=steps, pct_start=0.15)
@@ -489,7 +528,7 @@ for ep in range(a.epochs):
         target = (Y_t[b] - base_t[b]) / C_t
         se = ((to_uv(model(fine, coarse, hr=h_t[b]), b) - target) ** 2).mean((2, 3))   # (B,4), already divided by C
         mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
-        loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
+        loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else (mse_v * vw_t).mean() if vw else mse_v.mean()
         opt.zero_grad(set_to_none=True); loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step()
@@ -541,7 +580,7 @@ if a.swa:
             target = (Y_t[b] - base_t[b]) / C_t
             se = ((to_uv(model(fine, coarse, hr=h_t[b]), b) - target) ** 2).mean((2, 3))
             mse_v = (se * wts_t[b][:, None]).sum(0) / wts_t[b].sum()
-            loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else mse_v.mean()
+            loss = torch.sqrt(mse_v + 1e-6).mean() if a.metricloss else (mse_v * vw_t).mean() if vw else mse_v.mean()
             opt.zero_grad(set_to_none=True); loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()

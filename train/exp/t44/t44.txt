@@ -1,0 +1,29 @@
+# T44: U-Net v2 ablations (L78), W64 / lr 1e-3 / 40 epochs as T31's default twins T31B_{v1,vm}_s{0,1} (the matched
+# baseline B, reused: same config and seeds, unet.py default path unchanged), 2 seeds x V1/VM, validation only.
+#   R   = recency loss weights max(0.15, exp(-age / 45 d)) + recency-weighted hour/cell bias
+#   H   = 00 and 01 UTC left out of the loss (still inputs / lags)
+#   M   = metric-aligned variable weights: multipliers 1/r_v (mean 1) of the C-normalised MSE = 1/(C_v^2 r_v) on the
+#         raw MSE, r = C17b on V1 (RH .343, T .408, U .581, V .694)
+#   RHM = all three
+#   B   = null control (default unet.py, seeds 2 and 3): measures the 2-seed noise of the blended comparison
+# Paths relative to /content/bh on the Colab VM; --out is added by the runner.
+--name T44R_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --recency-tau 45 --recency-floor 0.15
+--name T44R_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --recency-tau 45 --recency-floor 0.15
+--name T44H_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --skip-hours 0,1
+--name T44H_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --skip-hours 0,1
+--name T44M_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44M_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44RHM_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --recency-tau 45 --recency-floor 0.15 --skip-hours 0,1 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44RHM_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --recency-tau 45 --recency-floor 0.15 --skip-hours 0,1 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44R_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --recency-tau 45 --recency-floor 0.15
+--name T44R_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --recency-tau 45 --recency-floor 0.15
+--name T44H_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --skip-hours 0,1
+--name T44H_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --skip-hours 0,1
+--name T44M_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44M_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44RHM_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --recency-tau 45 --recency-floor 0.15 --skip-hours 0,1 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44RHM_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --recency-tau 45 --recency-floor 0.15 --skip-hours 0,1 --var-weights 1.3674,1.1495,0.8073,0.6758
+--name T44B_v1_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 2
+--name T44B_vm_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 2 --split VM
+--name T44B_v1_s3 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 3
+--name T44B_vm_s3 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 3 --split VM
