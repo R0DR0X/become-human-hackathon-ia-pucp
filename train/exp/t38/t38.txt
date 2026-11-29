@@ -1,0 +1,17 @@
+# T38: out-of-fold default U-Nets (W64 / lr 1e-3 / 40 epochs, as the T23/T31 baselines), 5 date blocks x {V1, VM, full}.
+# Each line = arguments of train/exp/t38/unet_oof.py (paths relative to /content/bh on the Colab VM); seed = block.
+--ctx V1 --block 0 --name T38_v1_b0 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0
+--ctx V1 --block 1 --name T38_v1_b1 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1
+--ctx V1 --block 2 --name T38_v1_b2 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 2
+--ctx V1 --block 3 --name T38_v1_b3 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 3
+--ctx V1 --block 4 --name T38_v1_b4 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 4
+--ctx VM --block 0 --name T38_vm_b0 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0
+--ctx VM --block 1 --name T38_vm_b1 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1
+--ctx VM --block 2 --name T38_vm_b2 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 2
+--ctx VM --block 3 --name T38_vm_b3 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 3
+--ctx VM --block 4 --name T38_vm_b4 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 4
+--ctx full --block 0 --name T38_full_b0 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 0
+--ctx full --block 1 --name T38_full_b1 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1
+--ctx full --block 2 --name T38_full_b2 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 2
+--ctx full --block 3 --name T38_full_b3 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 3
+--ctx full --block 4 --name T38_full_b4 --out out/t38 -- --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 4
