@@ -12,50 +12,62 @@ md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md("""
-# Notebook de reproducibilidad · submission C15a (LB público 0.51077)
+# Notebook de reproducibilidad · submission C17b (LB público 0.51159)
 
-Este notebook reproduce nuestra mejor submission, **C15a**. La predicción final combina dos familias de modelos y un
+Este notebook reproduce nuestra submission final, **C17b**. La predicción combina tres familias de modelos y un
 modelo especial para las 00 UTC:
 
 1. **ens20**: el promedio con pesos iguales de **20 U-Nets residuales** entrenadas con toda la data de entrenamiento
    (pesos fp16 en `models/`).
-2. **zoo8**: el promedio con pesos iguales de **8 regresiones ridge** por píxel que corrigen el GFS interpolado:
-   - **FBn3**, una ridge multivariable por píxel (las 4 variables del GFS con lags de −2 a +2 h, armónicos de la
-     hora del día y las 3×3 celdas GFS vecinas con lags −1, 0, +1);
-   - **7 ridges "por hora"**: los píxeles que comparten la celda GFS más cercana comparten un modelo, y se ajusta
-     un modelo distinto para cada hora evaluada (00, 03, …, 21 UTC), dando más peso a las horas de entrenamiento
-     cercanas. Las 7 variantes cambian la vecindad (3×3 o 5×5 celdas), los lags y el peso de los días recientes.
-3. Mezcla: en todas las horas evaluadas, **0.60 · ens20 + 0.40 · zoo8**.
-4. **Modelo de las 00 UTC**: el WRF arranca de cero cada día a las 00 UTC, así que a esa hora el campo es casi una
+2. **zoo5**: el promedio con pesos iguales de **5 regresiones ridge "por hora"** que corrigen el GFS interpolado.
+   Los píxeles que comparten la celda GFS más cercana comparten un modelo, y se ajusta un modelo distinto para cada
+   hora evaluada (00, 03, …, 21 UTC), dando más peso a las horas de entrenamiento cercanas. Las 5 variantes cambian
+   la vecindad (3×3 o 5×5 celdas), los lags y el peso de los días recientes.
+3. **LGBr**: un modelo **LightGBM** por variable que corrige lo que le falta a **FBn3** (una ridge multivariable por
+   píxel). Usa 140 entradas: el GFS interpolado, las 3×3 celdas GFS vecinas, la hora, el terreno, el viento y la
+   corrección de FBn3.
+4. **Mezcla con pesos por variable** en todas las horas evaluadas:
+
+   | Variable | ens20 | zoo5 | LGBr |
+   |---|---|---|---|
+   | RH | 0.55 | 0.45 | 0 |
+   | T | 0.40 | 0.45 | 0.15 |
+   | U | 0.55 | 0.30 | 0.15 |
+   | V | 0.55 | 0.35 | 0.10 |
+
+5. **Modelo de las 00 UTC**: el WRF arranca de cero cada día a las 00 UTC, así que a esa hora el campo es casi una
    función del GFS del mismo instante. Una ridge por píxel ajustada solo con los frames de las 00 UTC reemplaza casi
    toda la mezcla a esa hora: `final = α · modelo00 + (1 − α) · mezcla`, con α = 0.56 (RH), 0.97 (T), 0.97 (U),
    0.96 (V).
-5. La humedad relativa se recorta a [0, 100].
+6. La humedad relativa se recorta a [0, 100].
 
-Las ridges no tienen azar: se reajustan aquí mismo con la data oficial (FBn3 ~2 min y las 7 ridges por hora ~3 min
-con 4 núcleos de CPU; hasta ~16 y ~12 min con un solo hilo; el notebook entero usa < 3 GB de RAM), en vez de guardar
-~424 MB de coeficientes. El modelo de las 00 UTC (3 MB) sí se
-guarda en `models/h00_full.npz`, y el notebook comprueba que el reajuste da lo mismo.
+Las ridges no tienen azar: se reajustan aquí mismo con la data oficial (FBn3 ~2 min y las 5 ridges por hora ~3 min
+con 4 núcleos de CPU; el notebook entero usa < 3 GB de RAM), en vez de guardar cientos de MB de coeficientes. El
+modelo de las 00 UTC (3 MB) sí se guarda en `models/h00_full.npz`, y el notebook comprueba que el reajuste da lo
+mismo. Los 4 modelos LightGBM de LGBr (~80 MB, `models/LGBr_full_{RH,T,U,V}.txt`) sí se guardan, porque entrenarlos
+toma ~90 min de CPU; el notebook comprueba su sha256 y predice con ellos.
 
 Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente. La variable `TARGET` elige la
-submission: `"C15a"` (por defecto), o las anteriores `"C10"` (LB 0.49673) y `"C1"` (LB 0.49650), que solo usan las
-U-Nets con una corrección lineal del viento a las 00 UTC (y, en C10, una proyección PCA).
+submission: `"C17b"` (por defecto), `"C15a"` (LB 0.51077: 0.60 · ens20 + 0.40 · zoo8, la misma idea sin LightGBM
+y con pesos iguales para las 4 variables), o las anteriores `"C10"` (LB 0.49673) y `"C1"` (LB 0.49650), que solo
+usan las U-Nets con una corrección lineal del viento a las 00 UTC (y, en C10, una proyección PCA).
 
 | Modo | Qué hace | Tiempo aproximado |
 |---|---|---|
-| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (o del dataset privado de Kaggle `rodrigopiantoanton/bh-weights` si se adjunta como input), predice el periodo de test con las U-Nets, reajusta las ridges y escribe `submission.csv`. ~28 min en una CPU de 4 núcleos (22 min de U-Nets, 5 min de ridges); las U-Nets tardan pocos minutos en GPU |
-| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego hace lo mismo que `predict`. ~70 min en Kaggle con 2× T4, más ~5 min de ridges |
+| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (en Kaggle: el dataset privado `rodrigopiantoanton/bh-weights` y, para C17b, la salida del notebook privado `rodrigopiantoanton/bh-t22b-full` con los modelos LightGBM, adjuntos como inputs), predice el periodo de test con las U-Nets, reajusta las ridges, predice LGBr y escribe `submission.csv`. ~30 min en una CPU de 4 núcleos; las U-Nets tardan pocos minutos en GPU |
+| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego hace lo mismo que `predict`; para C17b también reentrena LightGBM (`train/exp/t23/ridge_oof.py` y `train/exp/t22b/t22b_lgb.py`, semilla 0, ~90 min con 4 CPU). ~70 min en Kaggle con 2× T4, más ridges y LightGBM |
 
 Reglas que cumple: solo usa la data oficial de la competencia (`train.npz`, `test.npz`, `static.npz`), semillas fijas,
 rutas relativas y pesos en `models/`. El código de entrenamiento y de predicción es el mismo que usamos en los
-experimentos (`train/exp/unet.py`, `train/exp/fam2/fam_b.py`, `train/exp/t29/zoo.py`, `train/exp/t25/h00.py`,
-`train/common.py`); este notebook solo lo orquesta.
+experimentos (`train/exp/unet.py`, `train/exp/fam2/fam_b.py`, `train/exp/t29/zoo.py`, `train/exp/t41/zoo5_full.py`,
+`train/exp/t22b/t22b_lgb.py`, `train/exp/t25/h00.py`, `train/common.py`); este notebook solo lo orquesta.
 """)
 
 code("""
 # Configuration
 MODE = "predict"   # "predict": fp16 weights from models/  |  "train": retrain the 20 members, then predict
-TARGET = "C15a"    # "C15a": 0.60 ens20 + 0.40 zoo8 + 00 UTC model  |  "C10": C1 + PCA projection (k=75)  |  "C1"
+TARGET = "C17b"    # "C17b": per-variable weights on ens20, zoo5, LGBr + 00 UTC model  |  "C15a": 0.60 ens20 + 0.40 zoo8
+                   # + 00 UTC model  |  "C10": C1 + PCA projection (k=75)  |  "C1"
 SMOKE = False      # True: quick code-path check (1 member; in train mode only 1 epoch; the ridges still refit)
 
 import os, time
@@ -64,7 +76,8 @@ MODE = os.environ.get("BH_MODE", MODE)                     # optional overrides 
 TARGET = os.environ.get("BH_TARGET", TARGET)
 SMOKE = os.environ.get("BH_SMOKE", str(SMOKE)).lower() in ("1", "true", "yes")
 assert MODE in ("predict", "train"), MODE
-assert TARGET in ("C15a", "C10", "C1"), TARGET
+assert TARGET in ("C17b", "C15a", "C10", "C1"), TARGET
+RIDGES = TARGET in ("C15a", "C17b")                       # targets with FBn3, the zoo and the 00 UTC model
 print("MODE =", MODE, "| TARGET =", TARGET, "| SMOKE =", SMOKE)
 """)
 
@@ -78,7 +91,9 @@ Todas las rutas del repositorio son relativas a su raíz: `data/`, `models/`, `t
 
 Los pesos se buscan, en orden, en `$BH_MODELS`, en `models/` y en cualquier dataset adjunto en `/kaggle/input` que
 contenga `manifest.json` y los 20 archivos `.pt`. En Kaggle basta con adjuntar el dataset privado
-`rodrigopiantoanton/bh-weights` (*Add Input → Your Datasets*).
+`rodrigopiantoanton/bh-weights` (*Add Input → Your Datasets*). Los modelos LightGBM de C17b se buscan en la misma
+carpeta, en `models/` y en cualquier input de `/kaggle/input` que los contenga: en Kaggle, la salida del notebook
+privado `rodrigopiantoanton/bh-t22b-full`, que los entrenó (*Add Input → Your Work*).
 """)
 
 code("""
@@ -134,8 +149,10 @@ md("""
 sha256 de cada archivo de pesos. Todos usan `split=full` (toda la data de entrenamiento), la base
 GFS interpolado + sesgo medio por hora y celda, y lags de GFS de −2 a +2 horas. Se diferencian en ancho, tasa de
 aprendizaje, semilla y algunas variantes de entrada (`thermo`, `hdiff`, `doury`, `nolearned`, `scoredw`, `metricloss`),
-que aportan diversidad al ensamble. La entrada `c15a` del manifest guarda la receta de C15a: pesos de la mezcla,
-los α de las 00 UTC, los argumentos de FBn3 y las 7 ridges por hora.
+que aportan diversidad al ensamble. La entrada `c17b` del manifest guarda la receta de C17b: los coeficientes por
+variable y por hora sobre [ens20, zoo5, LGBr, modelo00], los 5 miembros de zoo5, el sha256 y los argumentos de
+entrenamiento de los modelos LightGBM. La entrada `c15a` guarda la receta de C15a (pesos de la mezcla, α de las 00
+UTC, argumentos de FBn3 y las 7 ridges por hora).
 """)
 
 code("""
@@ -151,7 +168,13 @@ table = pd.DataFrame([{
     "epochs": m["args"]["epochs"], "lags": m["args"]["lags"], "drop": m["args"]["drop"],
     "options": " ".join([f for f in FLAGS if m["args"].get(f)] + ([f"scoredw={m['args']['scoredw']}"] if m["args"].get("scoredw", 1) != 1 else [])),
 } for m in members])
-if TARGET == "C15a":
+if TARGET == "C17b":
+    C17 = R.load_recipe(ROOT, manifest, "c17b")       # the Kaggle dataset's manifest (version 2) predates C17b
+    print(len(members), "members | C17b weights", C17["weights"], "| 00 UTC alphas",
+          {k: round(v, 4) for k, v in C17["alpha00"].items()})
+    print("zoo5 members:", C17["zoo5"]["members"], "| FBn3", C17["fbn3"]["args"])
+    print("LGBr boosters:", C17["lgbr"]["files"], "| best_iter", C17["lgbr"]["best_iter"])
+elif TARGET == "C15a":
     C15 = manifest["c15a"]
     print(len(members), "members | C15a weights", C15["weights"], "| 00 UTC alphas",
           {k: round(v, 4) for k, v in C15["alpha00"].items()})
@@ -202,7 +225,7 @@ md("""
 Para cada miembro se verifica el sha256 del archivo, se ejecuta la misma preparación de entradas de
 `train/exp/unet.py` (interpolación bilineal del GFS a 3 km, base con sesgo medio, normalización, canales estáticos
 del DEM), se comprueba que la normalización recalculada coincide con `models/norm_stats.npz`, se cargan los pesos
-y se usa la función `predict` de `unet.py`. Para C15a se carga el modelo de las 00 UTC de `models/h00_full.npz` y se
+y se usa la función `predict` de `unet.py`. Para C17b y C15a se carga el modelo de las 00 UTC de `models/h00_full.npz` y se
 compara con su reajuste desde la data oficial; para C1 y C10, la corrección de viento de las 00 UTC usa los
 coeficientes guardados en `models/windfix00.npy`, verificados contra el ajuste recalculado con `t8_eval.wind_map`.
 """)
@@ -229,9 +252,9 @@ if MODE == "predict":
         print(msg, flush=True)
     T_UNET = time.time() - t0
     gc.collect()
-    if TARGET == "C15a":
+    if RIDGES:
         import h00 as H
-        h00_model = H.load_h00(os.path.join(MODELS, manifest["c15a"]["h00"]["file"]))
+        h00_model = H.load_h00(os.path.join(MODELS, manifest["c15a"]["h00"]["file"]))      # the same file for C17b
         refit = R.fit_h00(d)
         print("00 UTC model: max |saved - refit from the official data| =", R.h00_agreement(h00_model, refit))
         del refit
@@ -258,18 +281,19 @@ print("ens20 test means", dict(zip(VARS, ENS[hours(d["tte"]) % 3 == 0].mean((0, 
 """)
 
 md("""
-## 6. C15a · ridge FBn3 (solo `TARGET = "C15a"`)
+## 6. Ridge FBn3 (solo `TARGET = "C17b"` o `"C15a"`)
 
 FBn3 es una ridge **por píxel WRF** que predice las 4 variables a la vez como corrección del GFS interpolado. Sus
 entradas son el GFS interpolado de las 4 variables con lags de −2 a +2 horas, 3 armónicos de la hora del día y las
 3×3 celdas GFS crudas alrededor de la celda más cercana (4 variables, lags −1, 0, +1): 134 entradas. El λ de cada
 variable se elige con los últimos 30 días de entrenamiento como validación interna y luego se reajusta con todas las
 horas de entrenamiento. Se ejecuta `train/exp/fam2/fam_b.py` con los argumentos guardados en el manifest (~2 min con
-4 núcleos de CPU); su predicción del test se guarda en float16, como en el experimento original.
+4 núcleos de CPU); su predicción del test se guarda en float16, como en el experimento original. En C15a es un
+miembro de zoo8; en C17b es la base sobre la que LightGBM corrige (sección 7c).
 """)
 
 code("""
-if TARGET == "C15a":
+if RIDGES:
     t0 = time.time()
     FBN3, fb_info = R.fit_fbn3(ROOT, manifest["c15a"]["fbn3"]["args"], os.path.join(OUT, "fam2"))
     T_FBN3 = time.time() - t0
@@ -282,7 +306,7 @@ if TARGET == "C15a":
 """)
 
 md("""
-## 7. C15a · 7 ridges por hora y zoo8 (solo `TARGET = "C15a"`)
+## 7. Ridges por hora: zoo8 (C15a) y zoo5 (C17b)
 
 Cada píxel WRF se asigna a su celda GFS más cercana; los píxeles de una misma celda (40 grupos) comparten una matriz
 de diseño: las 4 variables GFS crudas en las 3×3 (o 5×5) celdas alrededor, en varios lags. Para cada hora evaluada
@@ -302,7 +326,9 @@ corrección WRF − GFS interpolado de las 4 variables en todos los píxeles del
 | HLf_lag0 | 2 | 3×3 | 0 | λ 0.03 |
 
 No hay azar: se resuelve en float64 con `numpy.linalg.solve`, así que el reajuste es determinista (~3 min con 4
-núcleos de CPU, ~12 min con 1 hilo; ~2.2 GB de RAM). **zoo8** es el promedio con pesos iguales de estos 7 miembros y FBn3.
+núcleos de CPU, ~12 min con 1 hilo; ~2.2 GB de RAM). **zoo8** (C15a) es el promedio con pesos iguales de estos 7
+miembros y FBn3. **zoo5** (C17b) es el promedio con pesos iguales de HLc5, HLd_tau30, HLg_lag6, GLtau30 y HLf_lag0
+(`zoo5` de `train/exp/t41/zoo5_full.py`); para C17b solo se ajustan esos 5.
 """)
 
 code("""
@@ -316,21 +342,89 @@ if TARGET == "C15a":
     saved = os.path.join("train", "exp", "out", "t29", "zoo8_full_test.npy")        # only in the development repo
     if os.path.exists(saved):
         print("max |zoo8 refit - saved run|", dict(zip(VARS, np.abs(ZOO8[sc] - np.load(saved)[sc]).max((0, 1, 2)).round(5).tolist())))
+elif TARGET == "C17b":
+    t0 = time.time()
+    ZOO5, zoo_secs = R.fit_zoo5(d)
+    T_ZOO = time.time() - t0
+    sc = hours(d["tte"]) % 3 == 0
+    print(f"zoo5 refit {T_ZOO / 60:.1f} min | zoo5 test means", dict(zip(VARS, ZOO5[sc].mean((0, 1, 2)).round(3).tolist())))
+    saved = os.path.join("train", "exp", "out", "t41", "zoo5_full_scored.npy")      # only in the development repo
+    if os.path.exists(saved):
+        ref = np.load(saved); ref[..., 0] = np.clip(ref[..., 0], 0, 100)
+        print("max |zoo5 refit - saved run|", dict(zip(VARS, np.abs(ZOO5[sc] - ref).max((0, 1, 2)).round(5).tolist())))
+        del ref
 """)
 
 md("""
-## 8. C15a · mezcla y modelo de las 00 UTC (solo `TARGET = "C15a"`)
+## 7c. C17b · LGBr: LightGBM sobre FBn3 (solo `TARGET = "C17b"`)
 
-En cada hora evaluada, `mezcla = 0.60 · ens20 + 0.40 · zoo8` (la RH se recorta a [0, 100]). El modelo de las 00 UTC
+LGBr (`train/exp/t22b/t22b_lgb.py`) es un modelo LightGBM por variable que predice el residuo `WRF − FBn3` en cada
+(hora, píxel). Sus 140 entradas: el GFS interpolado de las 4 variables en los lags −1, 0, +1; las 3×3 celdas GFS
+crudas alrededor de la celda más cercana (4 variables, lags −1, 0, +1); la hora; 8 rasgos del terreno (altura,
+diferencia con la altura media de la celda GFS, latitud, longitud, pendiente, orientación, TPI); la velocidad y
+dirección del viento GFS; la corrección de FBn3 (`FBn3 − GFS`) y el sesgo medio por hora y píxel del entrenamiento.
+`LGBr = FBn3 + residuo` (RH recortada a [0, 100]).
+
+Se entrenó con 2.5 millones de pares (hora, píxel) al azar (semilla 0), con FBn3 *fuera de muestra* en el
+entrenamiento (5 bloques de fechas, `train/exp/t23/ridge_oof.py`) para que LightGBM no aprenda de una ridge que ya
+vio esas horas; el número de árboles se eligió con los últimos 12 días (parada temprana) y luego se reajustó con todo
+el entrenamiento (RH 1897, T 1999, U 1259, V 1491 árboles de 127 hojas). Ese entrenamiento tarda ~90 min con 4 CPU,
+así que en modo `predict` se cargan los 4 modelos guardados (`models/LGBr_full_*.txt`, sha256 verificado) y se
+reusa el código de `t22b_lgb.py` (su preparación de datos y su función `feats`) con su mismo bucle de predicción.
+En el test, `ridge_oof.py` usa la ridge ajustada con todas las horas de entrenamiento, que es exactamente el FBn3 de
+la sección 6 (en el repositorio de desarrollo se comprueba que coinciden bit a bit). Solo se predicen las horas
+evaluadas (~4 min con 4 núcleos, 31 min el notebook entero en una CPU de Kaggle).
+""")
+
+code("""
+if TARGET == "C17b":
+    t0 = time.time()
+    LG = C17["lgbr"]
+    if MODE == "train":
+        largs = dict(LG["train_args"], **({"rounds": 30, "rows": 200000, "es_rows": 20000} if SMOKE else {}))
+        BOOSTERS = R.fit_lgbr(ROOT, largs, os.path.join(OUT, "fam2"), os.path.join(OUT, "t22b"))
+    else:
+        BOOSTERS = R.find_lgbr(ROOT, MODELS, LG["files"])
+    print("LGBr boosters:", BOOSTERS)
+    saved = os.path.join("train", "exp", "out", "t23", "FBn3oof_full.npz")          # only in the development repo
+    if os.path.exists(saved):
+        ref = np.load(saved)["P"][len(d["ttr"]):].astype(np.float32)
+        print("max |FBn3 refit - test rows of the T23 ridge file used to train LGBr|",
+              dict(zip(VARS, np.abs(FBN3 - ref).max((0, 1, 2)).round(5).tolist())))
+        del ref
+    LGBR = R.predict_lgbr(ROOT, d, FBN3, BOOSTERS, os.path.join(OUT, "t22b"))
+    T_LGBR = time.time() - t0
+    del FBN3; gc.collect()
+    sc = hours(d["tte"]) % 3 == 0
+    print(f"LGBr {T_LGBR / 60:.1f} min | LGBr test means", dict(zip(VARS, LGBR[sc].mean((0, 1, 2)).round(3).tolist())))
+    saved = os.path.join("train", "exp", "out", "t22b", "LGBr_full_test.npy")      # only in the development repo
+    if os.path.exists(saved) and MODE == "predict":
+        ref = np.load(saved).astype(np.float32); ref[..., 0] = np.clip(ref[..., 0], 0, 100)
+        print("max |LGBr - saved run|", dict(zip(VARS, np.abs(LGBR[sc] - ref[sc]).max((0, 1, 2)).round(5).tolist())))
+        del ref
+""")
+
+md("""
+## 8. Mezcla y modelo de las 00 UTC (solo `TARGET = "C17b"` o `"C15a"`)
+
+En cada hora evaluada, en C17b `mezcla = w_ens · ens20 + w_zoo5 · zoo5 + w_LGBr · LGBr` con los pesos por variable de
+la tabla de arriba, y en C15a `mezcla = 0.60 · ens20 + 0.40 · zoo8` (la RH se recorta a [0, 100]). El modelo de las 00 UTC
 (`train/exp/t25/h00.py`) es una ridge por píxel y por variable ajustada solo con los frames de las 00 UTC del
 entrenamiento: entradas = las 4 variables GFS interpoladas + las 3×3 celdas GFS crudas de la misma variable, en el
 mismo instante (λ = 0.01·n). A las 00 UTC, `final = α · modelo00 + (1 − α) · mezcla`, con los α del manifest
 (RH 0.5615, T 0.974, U 0.9719, V 0.9602, elegidos en la validación de junio para C13h). Al final la RH se recorta a
-[0, 100]. Es el mismo camino (`assemble`) con el que `train/exp/t29/t29_build.py` construyó C15a.
+[0, 100]. Es el mismo camino (`assemble` de `train/exp/t22d/t22d_build.py`) con el que `train/exp/t41/t41_build.py`
+construyó C17b y `train/exp/t29/t29_build.py` construyó C15a; para C17b se usan los coeficientes guardados en el
+manifest (8 horas × 4 variables × [ens20, zoo5, LGBr, modelo00]).
 """)
 
 code("""
-if TARGET == "C15a":
+if TARGET == "C17b":
+    H0 = R.predict_h00(h00_model, d)
+    P = R.assemble_coef([ENS, ZOO5, LGBR], C17["coef"], H0, d["tte"])
+    del ZOO5, LGBR, H0
+    print("C17b test means", dict(zip(VARS, P[hours(d["tte"]) % 3 == 0].mean((0, 1, 2)).round(3).tolist())))
+elif TARGET == "C15a":
     C15 = manifest["c15a"]
     H0 = R.predict_h00(h00_model, d)
     alpha = [C15["alpha00"][v] for v in VARS]
@@ -395,7 +489,8 @@ write_submission(P, d["tte"], SUB)
 checks = R.check_submission(SUB)
 print(SUB, checks, R.sha256(SUB))
 assert all(checks.values())
-times = {"unet_predict_min": globals().get("T_UNET"), "fbn3_min": globals().get("T_FBN3"), "zoo_min": globals().get("T_ZOO")}
+times = {"unet_predict_min": globals().get("T_UNET"), "fbn3_min": globals().get("T_FBN3"), "zoo_min": globals().get("T_ZOO"),
+         "lgbr_min": globals().get("T_LGBR")}
 print("minutes:", {k: round(v / 60, 1) for k, v in times.items() if v is not None},
       f"| total {(time.time() - T_START) / 60:.1f} min")
 """)
@@ -403,7 +498,7 @@ print("minutes:", {k: round(v / 60, 1) for k, v in times.items() if v is not Non
 md("""
 ## 11. Comparación con la submission original (opcional)
 
-Solo si existe el CSV original (`train/exp/out/cands/C15a.csv`, `C10.csv` o `C1.csv`, en el repositorio de
+Solo si existe el CSV original (`train/exp/out/cands/C17b.csv`, `C15a.csv`, `C10.csv` o `C1.csv`, en el repositorio de
 desarrollo). Los pesos en fp16 producen diferencias muy pequeñas respecto al CSV original, que se generó con los
 pesos en fp32 (del orden de un paso de float16 de un miembro).
 """)

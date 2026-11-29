@@ -831,5 +831,338 @@
    },
    "fit": "all training hours, deterministic refit"
   }
+ },
+ "c17b": {
+  "submission": "C17b",
+  "public_lb": 0.51159,
+  "c17b_csv_sha256": "d88716f0f752d3be7f8c6e6045c278186887175c7701c102903b33fe9e2061e5",
+  "recipe": "ens20 = equal mean of the 20 members (not clipped); zoo5 = equal mean of the hour-local ridges HLc5, HLd_tau30, HLg_lag6, GLtau30, HLf_lag0 (RH clipped); LGBr = FBn3_full + LightGBM residual (RH clipped); scored hours: per-variable weights on [ens20, zoo5, LGBr] (RH clipped); at 00 UTC final = alpha_v * h00 + (1 - alpha_v) * blend; then RH clipped to [0, 100] (train/exp/t41/t41_build.py, t22d_build.assemble)",
+  "order": [
+   "ens20",
+   "zoo5",
+   "LGBr",
+   "h00"
+  ],
+  "coef": [
+   [
+    [
+     0.24116392821509344,
+     0.1973159412668946,
+     0.0,
+     0.561520130518012
+    ],
+    [
+     0.010406785410680453,
+     0.01170763358701551,
+     0.0039025445290051695,
+     0.9739830364732989
+    ],
+    [
+     0.015477313928549232,
+     0.008442171233754125,
+     0.004221085616877063,
+     0.9718594292208196
+    ],
+    [
+     0.021869725131084452,
+     0.013917097810690103,
+     0.0039763136601971725,
+     0.9602368633980283
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ],
+   [
+    [
+     0.55,
+     0.45,
+     0.0,
+     0.0
+    ],
+    [
+     0.4,
+     0.45,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.3,
+     0.15,
+     0.0
+    ],
+    [
+     0.55,
+     0.35,
+     0.1,
+     0.0
+    ]
+   ]
+  ],
+  "weights": {
+   "RH": {
+    "ens20": 0.55,
+    "zoo5": 0.45,
+    "LGBr": 0.0
+   },
+   "T": {
+    "ens20": 0.4,
+    "zoo5": 0.45,
+    "LGBr": 0.15
+   },
+   "U": {
+    "ens20": 0.55,
+    "zoo5": 0.3,
+    "LGBr": 0.15
+   },
+   "V": {
+    "ens20": 0.55,
+    "zoo5": 0.35,
+    "LGBr": 0.1
+   }
+  },
+  "alpha00": {
+   "RH": 0.561520130518012,
+   "T": 0.9739830364732989,
+   "U": 0.9718594292208196,
+   "V": 0.9602368633980283
+  },
+  "h00": {
+   "file": "h00_full.npz",
+   "script": "train/exp/t25/h00.py",
+   "lam": 0.01,
+   "rh_phys": false,
+   "fit": "all 123 training 00 UTC frames",
+   "inputs": "4 interpolated GFS variables + same-variable raw 3x3 GFS cells, lag 0; per-pixel ridge"
+  },
+  "fbn3": {
+   "script": "train/exp/fam2/fam_b.py",
+   "args": {
+    "name": "FBn3_full",
+    "split": "full",
+    "lags": "-2,-1,0,1,2",
+    "nbr": "-1,0,1",
+    "harm": 3,
+    "nsize": 3,
+    "inter": false,
+    "inner_days": 30,
+    "lams": "1e-4,1e-3,3e-3,1e-2,3e-2,0.1,0.3,1,3",
+    "mem_mb": 200
+   },
+   "lambda_over_n": {
+    "RH": 0.03,
+    "T": 0.003,
+    "U": 0.03,
+    "V": 0.03
+   },
+   "minutes_original": 16.6
+  },
+  "zoo5": {
+   "script": "train/exp/t41/zoo5_full.py (zoo5) + train/exp/t29/zoo.py (members)",
+   "members": [
+    "HLc5",
+    "HLd_tau30",
+    "HLg_lag6",
+    "GLtau30",
+    "HLf_lag0"
+   ],
+   "fit": "all training hours, deterministic refit"
+  },
+  "lgbr": {
+   "script": "train/exp/t22b/t22b_lgb.py",
+   "files": {
+    "LGBr_full_RH.txt": "72ed3fe523762dcbe3f93e47f4fcf372581f58d3ce506a2bceecd74df268d155",
+    "LGBr_full_T.txt": "cc5857d437dae5f8eca94c39e315ef75f10112c9d69c2d35500fa192cfb05de3",
+    "LGBr_full_U.txt": "b03da4dcc3246f93917c7de8a37fe564f9773761964e60fc636e5cac9430830b",
+    "LGBr_full_V.txt": "2dd5e495521eef1ee6e7ea2230de45d8c373f06b5e1a943b974f5dc11d2456f2"
+   },
+   "bytes": {
+    "LGBr_full_RH.txt": 22364828,
+    "LGBr_full_T.txt": 24121251,
+    "LGBr_full_U.txt": 15052477,
+    "LGBr_full_V.txt": 17825193
+   },
+   "source_kernel": "rodrigopiantoanton/bh-t22b-full",
+   "train_args": {
+    "ctx": "full",
+    "targets": "ridge",
+    "rows": 2500000,
+    "es_rows": 400000,
+    "es_days": 12,
+    "rounds": 2000,
+    "lr": 0.06,
+    "leaves": 127,
+    "min_leaf": 400,
+    "threads": 4,
+    "seed": 0
+   },
+   "best_iter": {
+    "RH": 1897,
+    "T": 1999,
+    "U": 1259,
+    "V": 1491
+   },
+   "lightgbm": "4.6.0",
+   "features": 140,
+   "oof": {
+    "script": "train/exp/t23/ridge_oof.py",
+    "k": 5,
+    "test_rows": "the ridge fitted on all training hours = FBn3_full's test prediction"
+   }
+  }
  }
 }

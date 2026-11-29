@@ -1,5 +1,6 @@
-"""Helpers for train/submission_notebook.ipynb (reproduction of submissions C1, C10 = C1 + PCA projection and
-C15a = 0.60 ens20 + 0.40 zoo8 + the 00 UTC cold-start model).
+"""Helpers for train/submission_notebook.ipynb (reproduction of submissions C1, C10 = C1 + PCA projection,
+C15a = 0.60 ens20 + 0.40 zoo8 + the 00 UTC cold-start model, and C17b = per-variable weights on
+[ens20, zoo5, LGBr] + the same 00 UTC model).
 
 Nothing here re-implements the feature pipeline: training calls train/exp/unet.py as a subprocess with each
 member's stored args, and inference executes the setup part of the same unet.py (data, baseline,
@@ -10,6 +11,9 @@ train/exp/t12_pca.py, the submission writer is train/common.py's.
 C15a reuses the experiment code too: FBn3_full is train/exp/fam2/fam_b.py run as a subprocess with its stored args,
 the 7 hour-local ridges are `member` / `zoo8` of train/exp/t29/zoo.py, the 00 UTC model is train/exp/t25/h00.py, and
 the final combination follows `assemble` of train/exp/t22d/t22d_build.py (the path t29_build.py used for C15a).
+C17b (train/exp/t41/t41_build.py): zoo5 is `zoo5` of train/exp/t41/zoo5_full.py over 5 of the zoo members; LGBr is
+the prediction step of train/exp/t22b/t22b_lgb.py (its setup part executed with --ctx full, the trained boosters
+loaded instead of trained); the per-variable coefficients go through the same `assemble` (t22d_build.py).
 """
 import gc, glob, hashlib, json, os, subprocess, sys, threading, time
 import numpy as np
@@ -57,8 +61,8 @@ def find_models(root, weights=True):
 
 
 def setup_paths(root):
-    for sub in (os.path.join("train", "exp", "t25"), os.path.join("train", "exp", "t29"),
-                "train", os.path.join("train", "exp"), os.path.join("train", "nb")):
+    for sub in (os.path.join("train", "exp", "t41"), os.path.join("train", "exp", "t25"),
+                os.path.join("train", "exp", "t29"), "train", os.path.join("train", "exp"), os.path.join("train", "nb")):
         p = os.path.join(root, sub)
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -248,20 +252,142 @@ def fit_fbn3(root, args, out_dir, log=print):
     return F, json.load(open(os.path.join(out_dir, f"{args['name']}.json")))
 
 
+def fit_zoo_members(d, names=None, log=print):
+    """Hour-local ridges of train/exp/t29/zoo.py (`ZOO`, all of them or `names`, in ZOO order) refitted on ALL training
+    hours (deterministic, float64 solve), predicting the test: ({name: P}, {name: seconds}). NaN at unscored hours."""
+    import zoo as Z
+    ctx = Z.Context(d)
+    tri, pri = ctx.rows("full")
+    Ms, secs = {}, {}
+    for n, c in Z.ZOO.items():
+        if names is not None and n not in names:
+            continue
+        t0 = time.time()
+        Ms[n] = Z.member(ctx, tri, pri, **c)
+        secs[n] = round(time.time() - t0, 1)
+        log(f"zoo {n}: {secs[n]} s | max RSS {Z.rss_mb():.0f} MB")
+    del ctx; gc.collect()
+    return Ms, secs
+
+
 def fit_zoo8(d, fbn3, log=print):
     """The 7 hour-local ridges of train/exp/t29/zoo.py refitted on ALL training hours (deterministic, float64 solve),
     predicting the test; zoo8 = equal mean of the 7 members and FBn3, RH clipped (zoo.zoo8). NaN at unscored hours."""
     import zoo as Z
-    ctx = Z.Context(d)
-    tri, pri = ctx.rows("full")
-    Ms, secs = [], {}
-    for n, c in Z.ZOO.items():
+    Ms, secs = fit_zoo_members(d, log=log)
+    return Z.zoo8(list(Ms.values()), fbn3), secs
+
+
+def fit_zoo5(d, log=print):
+    """zoo5 of C17b: train/exp/t41/zoo5_full.zoo5 (equal float32 mean of HLc5, HLd_tau30, HLg_lag6, GLtau30, HLf_lag0,
+    RH clipped) over the full-data refit of those 5 members. NaN at unscored hours."""
+    from zoo5_full import zoo5, Z5
+    Ms, secs = fit_zoo_members(d, Z5, log=log)
+    assert sorted(Ms) == sorted(Z5), list(Ms)
+    return zoo5(Ms), secs
+
+
+# ---------------------------------------------------------------- C17b: LGBr (train/exp/t22b/t22b_lgb.py)
+LGB_SCRIPT = os.path.join("train", "exp", "t22b", "t22b_lgb.py")
+LGB_CUT = "\ns_fit, s_es, s_all = sample("
+LGB_EDITS = (("a = p.parse_args()", "a = p.parse_args(_ARGV)"), ("d = load()", "d = _D"), ("z = np.load(a.oof)", "z = _OOF"))
+
+
+def cpu_threads():
+    """CPUs this process may use (respects taskset / cgroup affinity, unlike os.cpu_count())."""
+    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+
+
+def find_lgbr(root, models_dir, files):
+    """Paths of the 4 LGBr boosters {var: path}, each checked against its sha256 in `files` ({file name: sha256}):
+    first models_dir, then the repository's models/, then $BH_LGBR, then any Kaggle input (the private kernel output
+    rodrigopiantoanton/bh-t22b-full attached as a kernel source, or a dataset)."""
+    cands = [models_dir, os.path.join(root, "models")] + ([os.environ["BH_LGBR"]] if os.environ.get("BH_LGBR") else [])
+    first = next(iter(files))
+    cands += sorted(os.path.dirname(p) for p in glob.glob(f"/kaggle/input/**/{first}", recursive=True))
+    for c in cands:
+        if all(os.path.isfile(os.path.join(c, f)) for f in files):
+            for f, sha in files.items():
+                assert sha256(os.path.join(c, f)) == sha, f"{c}/{f}: sha256 mismatch"
+            return {f.rsplit("_", 1)[1][:-4]: os.path.join(c, f) for f in files}
+    raise FileNotFoundError("LGBr boosters " + ", ".join(files) + " not found (on Kaggle attach the private kernel "
+                            "output rodrigopiantoanton/bh-t22b-full as an input)")
+
+
+def lgb_pipeline(root, d, fbn3_test, argv):
+    """Execute the setup part of train/exp/t22b/t22b_lgb.py (data, terrain, 140 features `feats`, `base`) with argv,
+    the already loaded official data d, and as ridge file the full-context FBn3: at test time t22b_lgb.py reads only
+    the TEST rows of FBn3oof_full.npz, which T23's ridge_oof.py fills with the ridge fitted on all training hours,
+    i.e. FBn3_full's test prediction (float16, RH clipped; bitwise equal, checked in the development repo). The
+    training rows of that file (out-of-fold) are only needed to train, so here they are NaN."""
+    path = os.path.join(root, LGB_SCRIPT)
+    src = open(path).read()
+    assert src.count(LGB_CUT) == 1, "training marker not found in t22b_lgb.py"
+    head = src[:src.index(LGB_CUT)]
+    for old, new in LGB_EDITS:
+        assert head.count(old) == 1, f"t22b_lgb.py changed: {old}"
+        head = head.replace(old, new)
+    tall = np.concatenate([d["ttr"], d["tte"]])
+    P = np.full((len(tall),) + fbn3_test.shape[1:], np.nan, np.float16)
+    P[len(d["ttr"]):] = fbn3_test.astype(np.float16)
+    assert np.array_equal(P[len(d["ttr"]):].astype(np.float32), fbn3_test), "FBn3 test prediction is not float16"
+    g = {"__name__": "t22b_pipeline", "__file__": path, "_ARGV": list(argv), "_D": d,
+         "_OOF": {"P": P, "t": tall, "split": np.array("full")}}
+    exec(compile(head, path, "exec"), g)
+    return g
+
+
+def predict_lgbr(root, d, fbn3_test, boosters, out_dir, threads=None, log=print):
+    """LGBr_full test prediction (n_test, 70, 35, 4) on the scored hours (NaN elsewhere): FBn3 + the LightGBM residual
+    of each variable, with the exact prediction loop of t22b_lgb.py (24 hours per batch), RH clipped, stored in
+    float16 as t22b_lgb.py saved LGBr_full_test.npy, then read back as float32 with RH clipped (t22d_build.clipped)."""
+    import lightgbm as lgb
+    from common import hours, VARS
+    threads = threads or cpu_threads()
+    g = lgb_pipeline(root, d, fbn3_test, ["--ctx", "full", "--targets", "ridge", "--oof", "(in memory)",
+                                          "--out", out_dir, "--threads", str(threads)])
+    models = [lgb.Booster(model_file=boosters[v]) for v in VARS]
+    ntr, NP, base, feats = g["ntr"], g["NP"], g["base"], g["feats"]
+    rows = g["pred_sets"]["test"]
+    keep = hours(g["tall"][rows]) % 3 == 0                        # only the scored hours are needed (rows independent)
+    rows = rows[keep]
+    P = np.empty((len(rows), NP, 4), np.float32)
+    allp = np.arange(NP)
+    t0 = time.time()
+    for s0 in range(0, len(rows), 24):
+        rr = rows[s0:s0 + 24]
+        si, pi = np.repeat(rr, NP), np.tile(allp, len(rr))
+        F = feats(si, pi)
+        assert np.isfinite(F).all(), "non-finite LGBr features"
+        res_ = np.stack([m.predict(F, num_threads=threads) for m in models], 1)
+        P[s0:s0 + len(rr)] = (base("ridge", si, pi) + res_).reshape(len(rr), NP, 4)
+    log(f"LGBr: {len(rows)} scored test hours predicted in {(time.time() - t0) / 60:.1f} min ({threads} threads)")
+    P = P.reshape(len(rows), 70, 35, 4)
+    P[..., 0] = np.clip(P[..., 0], 0, 100)
+    Q = np.full((len(d["tte"]), 70, 35, 4), np.nan, np.float32)
+    Q[keep] = P.astype(np.float16).astype(np.float32)
+    Q[..., 0] = np.clip(Q[..., 0], 0, 100)
+    g.clear(); del g, models; gc.collect()
+    return Q
+
+
+def fit_lgbr(root, args, fam2_dir, out_dir, log=print):
+    """Train mode: T23's ridge_oof.py (out-of-fold FBn3 of the full context, lambdas from fam2_dir/FBn3_full.json),
+    then t22b_lgb.py --ctx full --targets ridge with the stored args (fixed seed, deterministic LightGBM).
+    Returns {var: booster path}."""
+    os.makedirs(out_dir, exist_ok=True)
+    for script, extra in ((os.path.join("train", "exp", "t23", "ridge_oof.py"),
+                           ["--contexts", "full", "--fam2", fam2_dir, "--out", out_dir]),
+                          (LGB_SCRIPT, member_cli(root, dict(args, oof=os.path.join(out_dir, "FBn3oof_full.npz")),
+                                                  out_dir, script=LGB_SCRIPT)[2:])):
+        cmd = [sys.executable, os.path.join(root, script)] + extra
+        logf = os.path.join(out_dir, os.path.basename(script)[:-3] + ".log")
         t0 = time.time()
-        Ms.append(Z.member(ctx, tri, pri, **c))
-        secs[n] = round(time.time() - t0, 1)
-        log(f"zoo {n}: {secs[n]} s | max RSS {Z.rss_mb():.0f} MB")
-    del ctx; gc.collect()
-    return Z.zoo8(Ms, fbn3), secs
+        with open(logf, "w") as fh:
+            rc = subprocess.run(cmd, cwd=root, stdout=fh, stderr=subprocess.STDOUT).returncode
+        assert rc == 0, f"{script} exit {rc}:\n" + open(logf).read()[-2000:]
+        log(f"{os.path.basename(script)} done in {(time.time() - t0) / 60:.1f} min")
+    return {v: os.path.join(out_dir, f"LGBr_full_{v}.txt") for v in ("RH", "T", "U", "V")}
 
 
 def fit_h00(d, lam=0.01):
@@ -290,6 +416,28 @@ def blend(Ps, W):
     P = sum(Ps[i] * W[:, i].astype(np.float32) for i in range(len(Ps)))
     P[..., 0] = np.clip(P[..., 0], 0, 100)
     return P
+
+
+def assemble_coef(Ps, Cf, H0, tte):
+    """train/exp/t22d/t22d_build.assemble (used by t41_build.py for C17b): coefficients Cf (8 scored hours, 4 variables,
+    M + 1) on [Ps..., h00]; at 00 UTC final = alpha_v * H0 + (1 - alpha_v) * blend(Cf[0, :, :M] / (1 - alpha)), with
+    alpha = Cf[0, :, M]; at the other scored hours final = blend(Cf[b, :, :M]); then RH clipped. NaN at unscored hours."""
+    from common import hours
+    hte = hours(tte)
+    Cf = np.asarray(Cf, np.float64)
+    M = len(Ps)
+    assert Cf.shape == (8, 4, M + 1), Cf.shape
+    alpha = Cf[0, :, M]
+    Q = np.full_like(Ps[0], np.nan)
+    for b, hh in enumerate(range(0, 24, 3)):
+        m = hte == hh
+        if b == 0:
+            B0 = blend([P[m] for P in Ps], Cf[0, :, :M] / (1 - alpha)[:, None])
+            Q[m] = alpha.astype(np.float32) * H0 + (1 - alpha).astype(np.float32) * B0
+        else:
+            Q[m] = blend([P[m] for P in Ps], Cf[b, :, :M])
+    Q[..., 0] = np.clip(Q[..., 0], 0, 100)
+    return Q
 
 
 def assemble(Ps, w, H0, tte, alpha):
@@ -336,3 +484,14 @@ def compare_csv(path, ref):
 
 def load_manifest(models_dir):
     return json.load(open(os.path.join(models_dir, "manifest.json")))
+
+
+def load_recipe(root, manifest, key):
+    """manifest[key], or, when the weights come from an older copy of models/ (e.g. version 2 of the Kaggle dataset,
+    which predates C17b), the entry of the repository's models/manifest.json with the same 20 members."""
+    if key in manifest:
+        return manifest[key]
+    repo = load_manifest(os.path.join(root, "models"))
+    assert [(m["name"], m["sha256"]) for m in repo["members"]] == [(m["name"], m["sha256"]) for m in manifest["members"]], \
+        "models/manifest.json and the weights' manifest list different members"
+    return repo[key]
