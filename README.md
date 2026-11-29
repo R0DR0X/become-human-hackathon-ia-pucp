@@ -8,6 +8,8 @@ Convierte el pronóstico global del clima (GFS, ~27 km) en mapas de alta resoluc
 
 Este repositorio es la **plantilla de tu equipo**: tiene la estructura, el starter del modelo y un ejemplo de producto que ya corre. Las reglas completas están en las **bases** y el detalle de cómo participar, en la **Guía del participante**. Si hay una contradicción, prevalecen las bases.
 
+**Curso intensivo:** cómo se entrena un modelo y cómo lo hicimos aquí, de los fundamentos a C15c, en [`docs/CURSO_INTENSIVO.md`](docs/CURSO_INTENSIVO.md).
+
 ## 0. Crea el repositorio de tu equipo
 
 1. Arriba a la derecha, haz clic en **Use this template → Create a new repository**.
