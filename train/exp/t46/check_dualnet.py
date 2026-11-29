@@ -7,8 +7,10 @@
          (W64 / lr 1e-3 / seed 0, the T31B config); two subprocesses, ~3 min, < 3 GB each
   smoke  `dualnet.py --epochs 1 --max-train 64` writes the scored-hour float16 val file, the 00 UTC diagnostic and
          the json; 00 UTC rows equal the base (GFS + bias)
+  variants  (T47) the opt-in `--single-head` and `--keep-hours 0,1`: loss hours, head routing, one-head model, and
+         1-epoch smoke runs whose 00 UTC rows come from the model and whose `_val_base00.npy` is GFS + bias
 
-  CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=2 python train/exp/t46/check_dualnet.py [unit] [fine] [smoke]
+  CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=2 python train/exp/t46/check_dualnet.py [unit] [fine] [smoke] [variants]
 Scratch goes to a TemporaryDirectory under the system temp dir (removed at exit).
 """
 import json, os, subprocess, sys, tempfile
@@ -111,6 +113,87 @@ def unit():
           set(h[rows]) == set(range(2, 24)) and len(rows) == 2 * 22 + 12 - 2 and tr[rows].all())
 
 
+def _base00(d, va, tv):
+    from common import splits, hours, gfs_to_wrf
+    tr = splits(d["ttr"])["V1"][0]
+    G = gfs_to_wrf(np.concatenate([d["Xtr"], d["Xte"]]), d)[:len(d["ttr"])]; h = hours(d["ttr"])   # as dualnet
+    b0 = np.average((d["Ytr"] - G)[tr & (h == 0)], axis=0, weights=np.ones(int((tr & (h == 0)).sum()), np.float32))
+    base00 = G[va][hours(tv) == 0] + b0
+    base00[..., 0] = np.clip(base00[..., 0], 0, 100)
+    return base00
+
+
+def variants():
+    """T47 opt-in options: --single-head (one head, every hour in the loss, 00 UTC from the model) and --keep-hours 0,1
+    (T46 heads, 00/01 UTC in the loss routed to head 03, 00 UTC from the model)."""
+    import dualnet as D
+    from common import load, splits, hours
+    h = np.tile(np.arange(24), 3); tr = np.ones(72, bool); tr[60:] = False
+    for kw, single in (({"keep": "0,1"}, False), ({"keep": ""}, True)):
+        sk = D.loss_skip_hours(kw["keep"], single)
+        rows = D.train_rows(tr, h, sk)
+        check(f"loss keeps 00/01 UTC (single={single}, keep={kw['keep']!r})",
+              sk == () and set(h[rows]) == set(range(24)) and len(rows) == 60 and tr[rows].all(), str(sk))
+    check("default loss skip is (0, 1)", D.loss_skip_hours("", False) == (0, 1))
+    check("--keep-hours 1 keeps only 01 UTC", D.loss_skip_hours("1", False) == (0,))
+    try:
+        D.loss_skip_hours("2", False); ok = False
+    except ValueError as e:
+        ok = "only 0 and 1" in str(e)
+    check("--keep-hours outside {0, 1} is rejected", ok)
+    check("single head: every hour uses head 0", D.head_of_hour(True) == [0] * 24)
+    check("hour heads: T46 routing (00/01 -> head 03)", D.head_of_hour(False) == [int(D.head_index(k)) for k in range(24)]
+          and D.head_of_hour(False)[:2] == [0, 0])
+    L = 5
+    cfine, ccoarse, cdual = 4 * L + 4 + 7 + 2, 4 * L + 2, 7 * L + 2
+    st = np.load(D.find("static.npz"))
+    G = D.make_grid(st["gfs_lats"], st["gfs_lons"], st["wrf_lats"], st["wrf_lons"], "cpu")
+    torch.manual_seed(0)
+    n7 = D.DualNet(cfine, ccoarse, cdual, 64, 0.1, G).eval()
+    torch.manual_seed(0)
+    n1 = D.DualNet(cfine, ccoarse, cdual, 64, 0.1, G, nheads=1).eval()
+    p7, p1 = (sum(q.numel() for q in n.parameters()) for n in (n7, n1))
+    check("one-head model: 1x1 head of 4 outputs, same trunk", tuple(n1.heads.weight.shape) == (4, 64, 1, 1)
+          and p7 - p1 == 6 * 4 * 65, f"{p7} vs {p1}")
+    with torch.no_grad():
+        out = n1(torch.randn(2, cfine, 70, 35), torch.randn(2, ccoarse, 17, 13), torch.randn(2, cdual, 17, 13),
+                 torch.zeros(2, dtype=torch.long))
+    check("one-head output shape and zero init", tuple(out.shape) == (2, 4, 70, 35) and float(out.abs().max()) == 0)
+
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2")
+    d = load()
+    _, va = splits(d["ttr"])["V1"]
+    tv = d["ttr"][va]; ms = hours(tv) % 3 == 0
+    base00 = _base00(d, va, tv)
+    z = hours(tv[ms]) == 0
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run([sys.executable, os.path.join(HERE, "dualnet.py"), "--name", "bad", "--keep-hours", "5",
+                            "--light", "--out", td], capture_output=True, text=True, env=env, cwd=ROOT)
+        check("--keep-hours 5 exits 2 with a message", r.returncode == 2 and "--keep-hours: only 0 and 1" in r.stderr
+              and not os.listdir(td), r.stderr[-300:])
+        for name, flag, heads in (("sh", ["--single-head"], [0] * 24),
+                                  ("kh", ["--keep-hours", "0,1"], [int(D.head_index(k)) for k in range(24)])):
+            r = subprocess.run([sys.executable, os.path.join(HERE, "dualnet.py"), "--name", name, "--split", "V1",
+                                "--seed", "0", "--epochs", "1", "--max-train", "64", "--light", "--out", td, *flag],
+                               capture_output=True, text=True, env=env, cwd=ROOT)
+            check(f"{flag[0]} smoke run exits 0", r.returncode == 0, r.stderr[-600:])
+            if r.returncode:
+                continue
+            P = np.load(f"{td}/{name}_val_scored.npy")
+            j = json.load(open(f"{td}/{name}.json"))
+            check(f"{flag[0]}: json records the option, the head routing and 00/01 UTC in the loss",
+                  j["head_of_hour"] == heads and {0, 1} <= set(j["loss_hours"]) and j["loss_skip_hours"] == []
+                  and (j["args"].get("single_head") is True if name == "sh" else j["args"].get("keep_hours") == "0,1"),
+                  f"{j.get('loss_hours')} {j['args'].get('single_head')} {j['args'].get('keep_hours')}")
+            check(f"{flag[0]}: val_scored float16 at scored hours", P.dtype == np.float16 and P.shape == (int(ms.sum()), 70, 35, 4))
+            check(f"{flag[0]}: 00 UTC rows come from the model (differ from GFS + bias)",
+                  np.abs(P[z].astype(np.float32) - base00.astype(np.float16)).max() > 1e-3)
+            ok = os.path.exists(f"{td}/{name}_val_base00.npy") and not os.path.exists(f"{td}/{name}_val_h03at00.npy")
+            check(f"{flag[0]}: _val_base00.npy (GFS + 00 UTC bias) replaces the head-03 diagnostic", ok and
+                  np.abs(np.load(f"{td}/{name}_val_base00.npy").astype(np.float32) - base00.astype(np.float16)).max() < 1e-6)
+            check(f"{flag[0]}: json has val_score_base_at00", "val_score_base_at00" in j and "val_score_head03_at00" not in j)
+
+
 def fine():
     """Digests of the prepared tensors and of every sample's fine features: unet.py (t10_check) vs dualnet."""
     args = ["--lags=-2,-1,0,1,2", "--target", "bias", "--width", "64", "--lr", "1e-3", "--seed", "0"]
@@ -163,6 +246,6 @@ def smoke():
 if __name__ == "__main__":
     what = sys.argv[1:] or ["unit"]
     for w in what:
-        {"unit": unit, "fine": fine, "smoke": smoke}[w]()
+        {"unit": unit, "fine": fine, "smoke": smoke, "variants": variants}[w]()
     print("FAILED:", FAILS if FAILS else "none")
     sys.exit(1 if FAILS else 0)

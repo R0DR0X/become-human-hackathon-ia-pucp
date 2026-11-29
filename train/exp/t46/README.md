@@ -134,3 +134,98 @@ python train/exp/t46/t46_eval.py --json <tmp>.json --self-test      # every slot
 - **Outputs** (`train/exp/out/t46/`, git-ignored, 20 MB):
   - `T46D_{v1,vm}_s{0,1}`, each as `.json` + `_val_scored.npy` + `_val_h03at00.npy` (float16).
   - `colab_sweep_log.txt`, `colab_epochs_log.txt`, `t46_eval.{json,log}`.
+
+# T47: dual-grid ablations (L81)
+
+**Result: no pass.** Neither ablation meets the bar (≥ +0.0015 on both folds, p5 > 0). Both remove most of T46's
+May loss, but the May gain stays inside noise and the June gain shrinks a little.
+
+| C17b_Y − C17b_B (bar) | V1 gain (p5) | VM gain (p5) | V1 5-day blocks (1e-4) | VM 5-day blocks (1e-4) | Pass |
+|---|---|---|---|---|---|
+| **Da** `--single-head` | +0.00229 (+0.00109) | +0.00047 (−0.00036) | +6 +24 +28 +35 +29 +12 | +7 +6 −11 +10 +6 +12 | no |
+| **Db** `--keep-hours 0,1` | +0.00288 (+0.00127) | −0.00011 (−0.00100) | +5 +46 +29 +50 +27 +10 | 0 −3 −20 +7 +4 +7 | no |
+| D (T46, reference) | +0.00307 (+0.00182) | −0.00131 (−0.00227) | +9 +37 +40 +48 +32 +12 | −2 −16 −24 +1 −17 −13 | no |
+| N (T44 null) | +0.00037 (−0.00062) | −0.00027 (−0.00054) | −13 +3 −8 +24 +8 +6 | −1 +1 −8 −4 0 −4 | |
+
+Diagnostics with the 00 UTC rows of Da and Db replaced by GFS + 00 UTC bias (Da_b, Db_b) move the blended gains by
+about +0.0002 on V1 and 0.0000 on VM. In the blend, the 00 UTC model covers that hour anyway.
+
+## Options (opt-in in `dualnet.py`; the T46 default is byte-identical, see the proof)
+
+- `--single-head` (Da): one zero-initialised 1×1 head (8,770,260 parameters), every training hour in the loss
+  (V1: 2,239 loss rows, as `unet.py`), and the 00 UTC prediction taken from the model.
+- `--keep-hours 0,1` (Db): T46's seven heads with 00/01 UTC in the loss, routed to head 03. The 00 UTC prediction is
+  taken from the model.
+- When 00 UTC comes from the model, the diagnostic file is `<name>_val_base00.npy` (GFS + 00 UTC bias) instead of
+  `_val_h03at00.npy`. The json then gains `loss_hours`, `loss_skip_hours`, `at00` and `val_score_base_at00`.
+
+## Runs (Colab T4; *plain* = the float16 scored-hour file, +h00 = with the 00 UTC model, C13h alphas)
+
+| Run | V1 s0 plain / +h00 | V1 s1 | VM s0 | VM s1 |
+|---|---|---|---|---|
+| B (T31B) | 0.46233 / 0.46402 | 0.45777 / 0.46010 | 0.41288 / 0.41435 | 0.41667 / 0.41812 |
+| **Da** | 0.46304 / 0.46530 | 0.46935 / 0.47117 | 0.41399 / 0.41543 | 0.41392 / 0.41532 |
+| **Db** | 0.46848 / 0.47071 | 0.46814 / 0.47014 | 0.41247 / 0.41380 | 0.41003 / 0.41141 |
+| D (T46) | 0.46745 / 0.47060 | 0.46716 / 0.47027 | 0.40408 / 0.40625 | 0.40507 / 0.40723 |
+
+The run minutes were 13.8–13.9 for V1 and 9.7–9.8 for VM, in two GPU streams.
+
+Alone against B, + h00, with p5 in brackets and the change of r = RMSE / C as RH, T, U, V:
+- Da: V1 +0.00690 (+0.00216), dr −0.0050 −0.0066 −0.0097 −0.0063. VM −0.00063 (−0.00341), dr +0.0031 +0.0010 −0.0023
+  +0.0008.
+- Db: V1 +0.00897 (+0.00243), dr −0.0015 −0.0077 −0.0139 −0.0128. VM −0.00359 (−0.00653), dr +0.0059 +0.0072 −0.0015
+  +0.0027.
+- D: V1 +0.00814, VM −0.01000.
+- N: V1 +0.00052, VM −0.00165.
+
+## Reading
+
+- **The May loss came mostly from dropping 00/01 UTC from the loss.** Putting those hours back (Db) cuts D's May RH/T
+  damage alone from +0.0217 / +0.0136 to +0.0059 / +0.0072. In the blend that takes VM from −0.00131 to −0.00011.
+- A single head (Da) cuts the damage further, to +0.0031 / +0.0010. Its VM blend gain of +0.00047 is about the null's
+  size (|N| 0.00027), with p5 < 0.
+- **The June wind gain is mostly a property of the hour heads.** U+V in the blend: D −0.0099, Db −0.0091, Da −0.0061.
+  The coarse branch alone (Da) keeps about 60% of it.
+- Hour heads help June wind and hurt May RH/T, so no single variant wins on both folds. The hour-head and coarse-branch
+  gains appear only in June. May trains on 64 days, which is too few for them to show there.
+- No full-data recipe follows: neither variant passes.
+
+## Default-path proof (`proof_default_t47.sh`, on the Colab VM CPU, CUDA hidden; `train/exp/out/t46/t47_proof/`)
+
+This compares the T46 `dualnet.py` (git HEAD, sha256 addf6393…) with the T47 one (21fbdd4a…), both run with the T46
+default arguments (V1, seed 0):
+- `--check-fine` digests: identical (9 fields).
+- 1-epoch runs without `--light`: `e1_val_scored.npy` 16e39d0b…, `e1_val_h03at00.npy` 113a9d2d… and
+  `e1_test_scored.npy` 41509b53… are identical. So is the saved state_dict, and so is the json (minus wall time and
+  `--out`). `val_score` is 0.30435 in both.
+- **ALL_IDENTICAL true.**
+
+## Checks (local CPU, 2 threads)
+
+- `check_dualnet.py unit variants`: 37/37 PASS (15 unit + 22 variants) in 276 s, 2.6 GB peak.
+  - `variants` covers the loss hours, head routing, the one-head model, and `--keep-hours 5` exiting 2 with a message.
+  - Its two 1-epoch smoke runs show 00 UTC from the model and `_val_base00.npy` = GFS + bias.
+- `smoke`: 6/6 PASS in 156 s.
+- `t47_eval.py --self-test`: every bar gain is exactly 0, and C17b reproduces T41 within 4e-6.
+
+```
+CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python train/exp/t46/check_dualnet.py unit variants smoke
+bash train/exp/t46/colab_t47.sh start      # then: launch (only after a dropped connection) / poll / fetch / stop
+OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 python train/exp/t46/t47_eval.py --json train/exp/out/t46/t47_eval.json
+```
+
+## Compute
+
+- **Colab T4:** one session, 17:02–18:19 UTC, about **1.3 GPU-hours** of wall time.
+  - The sweep took 17:13–18:05 (8 runs, 94 run-minutes in 2 streams).
+  - The rest of the time went to the niced CPU proof, which was starved by the sweep: 42 min for the old 1-epoch run
+    and 9 min for the new one.
+- **Local CPU:** checks 7.2 min; eval 6 s and 0.4 GB.
+
+## Files
+
+- **Code:** `train/exp/t46/{dualnet.py (opt-ins), check_dualnet.py (variants), colab_runner.sh (log TAG), colab_t47.sh,
+  proof_default_t47.sh, t47.txt, t47_eval.py}`.
+- **Outputs** (`train/exp/out/t46/`, git-ignored):
+  - `T47{Da,Db}_{v1,vm}_s{0,1}`, each as `.json` + `_val_scored.npy` + `_val_base00.npy`.
+  - `t47_colab_{sweep,epochs}_log.txt`, `t47_eval.{json,log}`, `t47_proof/`.

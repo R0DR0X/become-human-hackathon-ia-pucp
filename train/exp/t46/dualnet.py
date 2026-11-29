@@ -24,6 +24,16 @@ at 00 UTC is saved as a diagnostic.  AdamW (wd 1e-2), OneCycle (pct 0.15), lr 1e
   python train/exp/t46/dualnet.py --name T46D_v1_s0 --split V1 --seed 0 --light --out out/t46
 Outputs: <name>_val_scored.npy (float16, scored validation hours, RH clipped), <name>_val_h03at00.npy (float16, 00 UTC
 validation rows from head 03), <name>.json; without --light (e.g. --split full) also <name>_test_scored.npy and <name>.pt.
+
+T47 opt-in ablations (the default above is unchanged; their args and fields enter the json only when used):
+  --single-head      one 1x1 output head for every hour (as unet.py), every training hour in the loss (00/01 UTC
+                     included), the 00 UTC prediction taken from the model.
+  --keep-hours 0,1   T46's seven hour heads, but the listed hours (a subset of 0,1) stay in the loss, routed to the
+                     nearest head (00/01 -> 03); when 00 UTC is in the loss its prediction is taken from the model.
+When the 00 UTC prediction comes from the model, the diagnostic file is <name>_val_base00.npy (00 UTC rows = GFS + 00 UTC
+bias, float16) instead of <name>_val_h03at00.npy, and the json has val_score_base_at00, loss_hours, loss_skip_hours.
+  python train/exp/t46/dualnet.py --name T47Da_v1_s0 --split V1 --seed 0 --single-head --light --out out/t46
+  python train/exp/t46/dualnet.py --name T47Db_v1_s0 --split V1 --seed 0 --keep-hours 0,1 --light --out out/t46
 """
 import argparse, hashlib, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -41,9 +51,25 @@ def head_index(h):
     return int(np.abs(HEAD_HOURS - int(h)).argmin())
 
 
-def train_rows(tr, hall):
-    """Training rows of the loss: the fold's training hours without 00 and 01 UTC."""
-    return np.where(tr & ~np.isin(hall, SKIP_HOURS))[0]
+def loss_skip_hours(keep="", single_head=False):
+    """Hours left out of the loss: SKIP_HOURS minus --keep-hours; none with --single-head (T47)."""
+    try:
+        kept = {int(x) for x in keep.split(",") if x.strip()}
+    except ValueError:
+        kept = None
+    if kept is None or not kept <= set(SKIP_HOURS):
+        raise ValueError("--keep-hours: only 0 and 1 are outside the loss by default")
+    return () if single_head else tuple(h for h in SKIP_HOURS if h not in kept)
+
+
+def head_of_hour(single_head=False):
+    """Head used at each hour 00..23 UTC: head 0 for all with --single-head, else the nearest scored head."""
+    return [0] * 24 if single_head else [head_index(h) for h in range(24)]
+
+
+def train_rows(tr, hall, skip=SKIP_HOURS):
+    """Training rows of the loss: the fold's training hours without the `skip` hours (default 00 and 01 UTC)."""
+    return np.where(tr & ~np.isin(hall, skip))[0]
 
 
 def derived_fields(X, glat, glon):
@@ -171,8 +197,18 @@ def main():
     p.add_argument("--light", action="store_true", help="validation only: no test predictions, no weights")
     p.add_argument("--max-train", type=int, default=0, help="smoke test only: the first N loss rows")
     p.add_argument("--check-fine", action="store_true", help="print digests of the fine-branch tensors and exit")
+    p.add_argument("--single-head", action="store_true",
+                   help="T47: one output head for all hours, 00/01 UTC in the loss, 00 UTC from the model")
+    p.add_argument("--keep-hours", default="",
+                   help="T47: comma list from {0,1} kept in the loss (routed to head 03); 00 kept -> 00 UTC from the model")
     a = p.parse_args()
     assert a.split != "full" or not a.light, "--split full needs the test outputs (drop --light)"
+    try:
+        skip = loss_skip_hours(a.keep_hours, a.single_head)
+    except ValueError as e:
+        p.error(str(e))
+    t47 = a.single_head or bool(a.keep_hours)
+    model00 = 0 not in skip                      # 00 UTC trained -> its prediction comes from the model
 
     torch.manual_seed(a.seed); np.random.seed(a.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -232,7 +268,7 @@ def main():
     del Yfull, Gn, Xn, Dn
     idx_t = torch.tensor(idx, device=dev)
     h_t = torch.tensor(hall, device=dev)
-    HEAD_T = torch.tensor([head_index(h) for h in range(24)], device=dev)
+    HEAD_T = torch.tensor(head_of_hour(a.single_head), device=dev)
 
     def make_batch(ii, noise=0.0):
         B = len(ii)
@@ -263,8 +299,9 @@ def main():
 
     cfine = 4 * L + 4 + static.shape[0] + 2
     ccoarse, cdual = 4 * L + 2, 7 * L + 2
-    model = DualNet(cfine, ccoarse, cdual, a.width, a.drop, GRID, wc=a.wc, cc=a.cc).to(dev)
-    ema = DualNet(cfine, ccoarse, cdual, a.width, a.drop, GRID, wc=a.wc, cc=a.cc).to(dev)
+    nheads = 1 if a.single_head else len(HEAD_HOURS)
+    model = DualNet(cfine, ccoarse, cdual, a.width, a.drop, GRID, wc=a.wc, cc=a.cc, nheads=nheads).to(dev)
+    ema = DualNet(cfine, ccoarse, cdual, a.width, a.drop, GRID, wc=a.wc, cc=a.cc, nheads=nheads).to(dev)
     ema.load_state_dict(model.state_dict()); ema.eval()
     for q in ema.parameters():
         q.requires_grad_(False)
@@ -272,7 +309,7 @@ def main():
     ncoarse = sum(q.numel() for q in model.cenc.parameters())
     assert ncoarse < 500_000, ncoarse
 
-    tr_i = train_rows(tr, hall[:ntr])
+    tr_i = train_rows(tr, hall[:ntr], skip)
     if a.max_train:
         tr_i = tr_i[:a.max_train]
     steps = a.epochs * int(np.ceil(len(tr_i) / a.bs))
@@ -282,15 +319,19 @@ def main():
 
     @torch.no_grad()
     def predict(net, ii):
-        """Predictions (n,70,35,4) with 00 UTC = base (primary) and the head-03 00 UTC rows (diagnostic)."""
+        """Predictions (n,70,35,4) with 00 UTC = base (primary) and the head-03 00 UTC rows (diagnostic); when 00 UTC is
+        in the loss (model00) the primary 00 UTC rows are the model's and the diagnostic rows are the base."""
         out, o00 = [], []
         for k in range(0, len(ii), 64):
             b = torch.tensor(ii[k:k + 64], device=dev)
             fine, coarse, dual = make_batch(b)
             P = (base_t[b] + net(fine, coarse, dual, HEAD_T[h_t[b]]) * C_t).permute(0, 2, 3, 1).cpu().numpy()
             z = (h_t[b] == 0).cpu().numpy()
-            o00.append(P[z].copy())
-            P[z] = base_t[b][torch.tensor(z, device=dev)].permute(0, 2, 3, 1).cpu().numpy()
+            if model00:
+                o00.append(base_t[b][torch.tensor(z, device=dev)].permute(0, 2, 3, 1).cpu().numpy())
+            else:
+                o00.append(P[z].copy())
+                P[z] = base_t[b][torch.tensor(z, device=dev)].permute(0, 2, 3, 1).cpu().numpy()
             out.append(P)
         P, P0 = np.concatenate(out), np.concatenate(o00)
         P[..., 0] = np.clip(P[..., 0], 0, 100); P0[..., 0] = np.clip(P0[..., 0], 0, 100)
@@ -323,18 +364,29 @@ def main():
         hist.append(row)
         print(json.dumps(row), flush=True)
 
-    res = {"name": a.name, "model": "T46 dualnet", "args": vars(a), "params": nparams, "coarse_params": ncoarse,
+    args = vars(a).copy()
+    for k in ("single_head", "keep_hours"):                # T47 args enter the json only when used
+        if not args[k]:
+            args.pop(k)
+    model_name = "T46 dualnet"
+    if t47:
+        model_name = "T47 dualnet " + ("--single-head" if a.single_head else f"--keep-hours {a.keep_hours}")
+    res = {"name": a.name, "model": model_name, "args": args, "params": nparams, "coarse_params": ncoarse,
            "loss_rows": int(len(tr_i)), "head_of_hour": HEAD_T.cpu().tolist(), "hist": hist}
+    if t47:
+        res.update(loss_skip_hours=list(skip), loss_hours=sorted(int(x) for x in np.unique(hall[tr_i])),
+                   at00="model" if model00 else "base")
+    alt = ("base_at00", "base00") if model00 else ("head03_at00", "h03at00")
     if len(va_i):
         Pva, P00 = predict(ema, va_i)
         tv = d["ttr"][va_i]
         s, r = score(Pva, Ytr[va_i], tv)
         Q = Pva.copy(); Q[hours(tv) == 0] = P00
-        res.update(val_score=s, val_rmse={k: float(v) for k, v in r.items()},
-                   val_score_head03_at00=score(Q, Ytr[va_i], tv)[0])
+        res.update({"val_score": s, "val_rmse": {k: float(v) for k, v in r.items()},
+                    f"val_score_{alt[0]}": score(Q, Ytr[va_i], tv)[0]})
         ms = hours(tv) % 3 == 0
         np.save(f"{a.out}/{a.name}_val_scored.npy", np.ascontiguousarray(Pva[ms]).astype(np.float16))
-        np.save(f"{a.out}/{a.name}_val_h03at00.npy", P00.astype(np.float16))
+        np.save(f"{a.out}/{a.name}_val_{alt[1]}.npy", P00.astype(np.float16))
     if not a.light:
         te_i = np.arange(ntr, len(tall))
         Pte, _ = predict(ema, te_i)
@@ -342,7 +394,7 @@ def main():
         torch.save(ema.state_dict(), f"{a.out}/{a.name}.pt")
     res["minutes"] = (time.time() - t0) / 60
     json.dump(res, open(f"{a.out}/{a.name}.json", "w"), indent=1)
-    print("RESULT", json.dumps({k: res.get(k) for k in ("name", "val_score", "val_score_head03_at00", "val_rmse",
+    print("RESULT", json.dumps({k: res.get(k) for k in ("name", "val_score", f"val_score_{alt[0]}", "val_rmse",
                                                          "params", "coarse_params", "minutes")}), flush=True)
 
 
