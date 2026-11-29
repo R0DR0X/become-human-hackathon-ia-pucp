@@ -178,9 +178,10 @@ async function iniciar() {
   estado.sel = ids.includes(guardado) ? guardado : ranking(pron, estado.peligro, estado.h)[0].lugar.id;
 
   const aviso = avisoDatos(r.origen, pron.generado_utc);
+  // replaceChildren() turns null into the text "null", so the optional notice is only appended when present.
   $("fresco").replaceChildren("Pronóstico emitido ", el("b", {}, emitidoLocal(pron.generado_utc)), " · válido 72 h", el("br"),
     `GFS ${pron.fuente?.proveedor ? `de ${pron.fuente.proveedor.split(" ")[0]} ` : ""}· modelo Become Human, celdas de 3 km`,
-    aviso ? el("br") : null, aviso ? el("span", { role: "status" }, aviso) : null);
+    ...(aviso ? [el("br"), el("span", { role: "status" }, aviso)] : []));
 
   try {
     await decodificarGrillas();

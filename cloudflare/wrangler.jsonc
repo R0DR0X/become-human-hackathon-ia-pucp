@@ -20,8 +20,8 @@
 
   // IDs de relleno: reemplazar por los que imprime `npx wrangler kv namespace create <NOMBRE>` (README.md).
   "kv_namespaces": [
-    { "binding": "SUBS", "id": "REEMPLAZAR_CON_ID_KV_SUBS" },
-    { "binding": "FORECAST", "id": "REEMPLAZAR_CON_ID_KV_FORECAST" }
+    { "binding": "SUBS", "id": "af932953c7264ff9a8f530bc40543910" },
+    { "binding": "FORECAST", "id": "1a94428cc3494d6e9db854cb660b2db3" }
   ],
 
   // 11:00 UTC = 06:00 en Perú (UTC−5, sin horario de verano).
@@ -36,7 +36,9 @@
 
   // Secretos: se cargan con `npx wrangler secret put <NOMBRE>`; nunca en este archivo ni en el código.
   "secrets": {
-    "required": ["PUBLISH_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
+    // TELEGRAM_BOT_TOKEN is added later with `wrangler secret put` once the bot exists (@BotFather);
+    // until then the webhook is not registered and the cron logs "cron_sin_token" and sends nothing.
+    "required": ["PUBLISH_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
   },
 
   "observability": {
