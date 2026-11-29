@@ -7,7 +7,8 @@ C17b analog: per-variable weights on [ens, zoo8, zoo5, LGBr] RH 0.55/0/0.45/0, T
   U 0.55/0/0.30/0.15, V 0.55/0/0.35/0.10, then the T25 00 UTC model with the C13h alphas (as T41).
 Pre-registered member weight w in {0.10, 0.20}, per modelled variable: min(w / 2, LGBr_v) is taken from LGBr and the
 rest from ens (zoo5 untouched); variables a member does not model keep the C17b weights.  Combination row
-CB10+PFN10: both members at 0.10 each, taken by the same rule (total 0.20).
+CB10+PFN10: both members at 0.10 each, taken by the same rule (total 0.20).  CB20+PFN20 (0.20 each) is reported for
+information only: not pre-registered, never marked as passing.
 Per row and fold: score, r = RMSE / C per variable, gain vs the C17b analog (total, 00 UTC only), paired day bootstrap
 (10 days without replacement, 1e4 draws, seed 0: mean, p05, P>0), gains per 5-day block.
 Pass bar (T45): gain >= +0.0015 on both folds and bootstrap p05 > 0 on both folds.
@@ -123,6 +124,8 @@ if __name__ == "__main__":
                 COMBOS[f"{n}{int(w * 100)}"] = {n: w}
     if modelled["CB"] and modelled["PFN"]:
         COMBOS["CB10+PFN10"] = {"CB": 0.10, "PFN": 0.10}
+        COMBOS["CB20+PFN20"] = {"CB": 0.20, "PFN": 0.20}       # informational only (not pre-registered)
+    INFO_ONLY = {"CB20+PFN20"} & set(COMBOS)
     W = {k: weights(v, modelled) for k, v in COMBOS.items()}
     COEF = {}
     for k, w in W.items():
@@ -147,8 +150,9 @@ if __name__ == "__main__":
                                        in zip(blocks(sse, nd[f], ST[f]["days"]), blocks(sser, nd[f], ST[f]["days"]))]
                 p["gain_vs_C17b_00UTC_only"] = F.evaluate(ST[f], hybrid(COEF[k], COEF[REF]))[0] - sr
             o[f] = p
+        o["pre_registered"] = k not in INFO_ONLY
         if k != REF:
-            o["pass"] = bool(all(o[f]["gain_vs_C17b"] >= BAR and o[f]["boot_vs_C17b"]["p5"] > BAR_P5 for f in FOLDS))
+            o["pass"] = o["pre_registered"] and bool(all(o[f]["gain_vs_C17b"] >= BAR and o[f]["boot_vs_C17b"]["p5"] > BAR_P5 for f in FOLDS))
         rows.append(o)
     R_ = {o["name"]: o for o in rows}
     t41 = {o["name"]: o for o in json.load(open(f"{OUTD}/t41/t41_eval.json"))["rows"]}
