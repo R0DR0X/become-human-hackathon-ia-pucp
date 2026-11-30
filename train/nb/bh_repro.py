@@ -14,6 +14,8 @@ the final combination follows `assemble` of train/exp/t22d/t22d_build.py (the pa
 C17b (train/exp/t41/t41_build.py): zoo5 is `zoo5` of train/exp/t41/zoo5_full.py over 5 of the zoo members; LGBr is
 the prediction step of train/exp/t22b/t22b_lgb.py (its setup part executed with --ctx full, the trained boosters
 loaded instead of trained); the per-variable coefficients go through the same `assemble` (t22d_build.py).
+C18a (train/exp/t52/t52_build.py) is C17b with the U-Net slot 0.5 ens20 + 0.5 Da; Da's inference and training are
+in train/nb/da_repro.py (the predict path of train/exp/t46/dualnet.py).
 """
 import gc, glob, hashlib, json, os, subprocess, sys, threading, time
 import numpy as np
@@ -97,8 +99,9 @@ def member_cli(root, args, out_dir, epochs=None, script=os.path.join("train", "e
     return cmd
 
 
-def train_members(root, members, out_dir, epochs=None, log=print):
-    """Train members with unet.py, one queue per GPU in parallel (longest jobs first). Returns {name: exit code}."""
+def train_members(root, members, out_dir, epochs=None, log=print, script=os.path.join("train", "exp", "unet.py")):
+    """Train members with unet.py (or another experiment script with the same CLI conventions, e.g. the Da nets of
+    train/exp/t46/dualnet.py), one queue per GPU in parallel (longest jobs first). Returns {name: exit code}."""
     import torch
     ngpu = max(1, torch.cuda.device_count())
     order = sorted(members, key=lambda m: -m.get("minutes_t4", 0))
@@ -111,7 +114,7 @@ def train_members(root, members, out_dir, epochs=None, log=print):
 
     def run(gpu, q):
         for m in q:
-            cmd = member_cli(root, m["args"], out_dir, epochs)
+            cmd = member_cli(root, m["args"], out_dir, epochs, script=script)
             env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
             t0 = time.time()
             with open(os.path.join(out_dir, f"{m['name']}.log"), "w") as fh:
@@ -468,6 +471,28 @@ def check_submission(path):
     return {"columns": list(c.columns) == list(s.columns), "rows": len(c) == len(s),
             "ids": bool(len(c) == len(s) and (c["id"].values == s["id"].values).all()),
             "no_nan": not c.isna().any().any()}
+
+
+def find_reference(root, target, csv_sha256=None):
+    """The original submission of `target` for the optional comparison: train/exp/out/cands/<target>.csv in the
+    development repository, else <target>.csv or <target>.zip (a zip holding <target>.csv) in any Kaggle input (e.g. a
+    private reference dataset). When csv_sha256 is given the CSV bytes must match it. Returns a path or None."""
+    import zipfile
+    cands = [os.path.join(root, "train", "exp", "out", "cands", f"{target}.{ext}") for ext in ("csv", "zip")]
+    cands += sorted(glob.glob(f"/kaggle/input/**/{target}.csv", recursive=True))
+    cands += sorted(glob.glob(f"/kaggle/input/**/{target}.zip", recursive=True))
+    for c in cands:
+        if not os.path.isfile(c):
+            continue
+        if csv_sha256:
+            if c.endswith(".zip"):
+                with zipfile.ZipFile(c) as z:
+                    got = hashlib.sha256(z.read(f"{target}.csv")).hexdigest()
+            else:
+                got = sha256(c)
+            assert got == csv_sha256, f"{c}: sha256 of {target}.csv differs from the manifest"
+        return c
+    return None
 
 
 def compare_csv(path, ref):

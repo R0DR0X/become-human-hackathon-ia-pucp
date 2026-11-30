@@ -1164,5 +1164,66 @@
     "test_rows": "the ridge fitted on all training hours = FBn3_full's test prediction"
    }
   }
+ },
+ "c18a": {
+  "submission": "C18a",
+  "public_lb": 0.51259,
+  "c18a_csv_sha256": "d679ae6dc026182e314a43806e5178ef07be654aab1c10951416b9366501d931",
+  "c18a_zip_sha256": "7af9ef7824f8b36231b10a9629b7fe808d345699bd2475a4eee81034f28be094",
+  "recipe": "C17b (entry c17b: zoo5, LGBr, per-variable coefficients, 00 UTC model) with the U-Net slot = 0.5 ens20 + 0.5 Da, Da = float32 mean of the 3 seeds' float16 test predictions (RH clipped per seed) on the scored hours (train/exp/t52/t52_build.py)",
+  "base_recipe": "c17b",
+  "slot": {
+   "ens20": 0.5,
+   "da": 0.5
+  },
+  "da": {
+   "script": "train/exp/t46/dualnet.py (unchanged; --single-head --split full)",
+   "inference": "train/nb/da_repro.py (copy of the predict path of dualnet.py main())",
+   "args": {
+    "split": "full",
+    "lags": "-2,-1,0,1,2",
+    "epochs": 40,
+    "width": 64,
+    "wc": 48,
+    "cc": 32,
+    "bs": 32,
+    "lr": 0.001,
+    "wd": 0.01,
+    "drop": 0.1,
+    "noise": 0.05,
+    "ema": 0.999,
+    "single_head": true
+   },
+   "seeds": [
+    0,
+    1,
+    2
+   ],
+   "files": {
+    "T52Da_full_s0.pt": "ed594e73a16539883c4f4fab0471036b680f74fc58affa83f8fd211e46ead7be",
+    "T52Da_full_s1.pt": "bf5f29922b5e18516ea641bdd27468e62fea703b1a34cb773bc8ed7fe830dd56",
+    "T52Da_full_s2.pt": "d0a3764ac36e6d58c40800f41c03f70e760a5308831b80cad236cab20035d0a1"
+   },
+   "bytes": {
+    "T52Da_full_s0.pt": 35122887,
+    "T52Da_full_s1.pt": 35122887,
+    "T52Da_full_s2.pt": 35122887
+   },
+   "dtype": "float32 EMA state dict",
+   "params": 8770260,
+   "coarse_params": 304192,
+   "loss_rows": 2935,
+   "final_loss": {
+    "s0": 0.05998345533008267,
+    "s1": 0.060780490307832294,
+    "s2": 0.059944101200903904
+   },
+   "source_kernel": "rodrigopiantoanton/bh-t52-da",
+   "test_scored_sha256": {
+    "T52Da_full_s0_test_scored.npy": "275e7347dcb1da8ef15dc3ddfb8573a2b63145bdf6821fd1611c7cd4a7fbcb17",
+    "T52Da_full_s1_test_scored.npy": "9955f982a1d6acd82c9bedf4775fc0592edd8bbb5df2f4c87603b3fcce3e8006",
+    "T52Da_full_s2_test_scored.npy": "51ccecfdabfad10623fc1be31cbc239dd533854ac9cea969a27573b424ac92c1"
+   }
+  }
  }
 }
