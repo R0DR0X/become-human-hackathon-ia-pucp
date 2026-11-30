@@ -1,0 +1,40 @@
+[{"stream_name":"stdout","time":1.2566996590000001,"data":"cpus 4\n"}
+,{"stream_name":"stdout","time":1.25945586,"data":"### RUN /usr/bin/python3 train/exp/t50/t50_val.py --out /kaggle/working/out --smoke 3\n"}
+,{"stream_name":"stdout","time":65.955468844,"data":"[  1.0 min] all 25 inputs match inputs_sha256.json\n"}
+,{"stream_name":"stdout","time":100.476079216,"data":"[  1.6 min] fit V1 R2 4.7s [1/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":100.669780258,"data":"[  1.6 min] fit V1 R1 4.9s [2/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":103.958196418,"data":"[  1.7 min] fit V1 R3 3.5s [3/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":104.364610931,"data":"[  1.7 min] fit VM R1 3.7s [4/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":107.202949262,"data":"[  1.7 min] fit VM R3 2.8s [5/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":107.457303513,"data":"[  1.7 min] fit VM R2 3.5s [6/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":107.564901842,"data":"[  1.7 min] fit VM HLc5 11.8s [7/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":108.22609448,"data":"[  1.7 min] fit V1 HLc5 12.5s [8/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":111.514041234,"data":"[  1.8 min] fit V1 HLd_tau30 3.9s [9/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":111.91157112,"data":"[  1.8 min] fit VM HLd_tau30 3.7s [10/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":113.13088251,"data":"[  1.8 min] fit V1 GLtau30 1.6s [11/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":113.328794094,"data":"[  1.8 min] fit VM HLg_lag6 5.9s [12/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":113.40409419,"data":"[  1.8 min] fit V1 HLg_lag6 6.2s [13/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":113.511826019,"data":"[  1.8 min] fit VM GLtau30 1.6s [14/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":113.982816871,"data":"[  1.8 min] fit V1 HLf_lag0 0.9s [15/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":114.011059933,"data":"[  1.8 min] fit VM HLf_lag0 0.7s [16/16] rss 387 MB\n"}
+,{"stream_name":"stdout","time":114.371900251,"data":"[  1.8 min] b0 vs zoo.member 0.0\n"}
+,{"stream_name":"stdout","time":138.189548123,"data":"[  2.2 min] V1 inputs ready 232 scored rows 29 days, blocks [5, 5, 5, 5, 5, 4] rss 962 MB\n"}
+,{"stream_name":"stdout","time":142.847909961,"data":"[  2.3 min] VM inputs ready 239 scored rows 30 days, blocks [5, 5, 5, 5, 5, 5] rss 1167 MB\n"}
+,{"stream_name":"stdout","time":143.040731423,"data":"[  2.3 min] REF {'V1': 0.3447, 'VM': 0.31205} vs t41 {'V1': -0.14972087533194428, 'VM': -0.1348534385492785}\n"}
+,{"stream_name":"stdout","time":153.561235294,"data":"[  2.5 min] A0 {'V1': -0.0, 'VM': -0.0} A {'V1': -0.00013, 'VM': -0.0}\n"}
+,{"stream_name":"stdout","time":154.05613174,"data":"[  2.5 min] B b1 {'b1': {'V1': -4e-05, 'VM': -3e-05}, 'b2': {'V1': -0.00013, 'VM': -0.00011}, 'b3': {'V1': -0.00015, 'VM': -0.00013}, 'b4': {'V1': -0.00025, 'VM': -0.00021}}\n"}
+,{"stream_name":"stdout","time":159.412961587,"data":"[  2.6 min] C {'lobo': {'V1': 0.09846, 'VM': 0.0824}, 'insample': {'V1': 0.09872, 'VM': 0.0824}, 'lofo': {'V1': 0.10202, 'VM': 0.07838}}\n"}
+,{"stream_name":"stdout","time":164.788765972,"data":"[  2.7 min] BC {'lobo': {'V1': 0.09843, 'VM': 0.08237}, 'insample': {'V1': 0.09869, 'VM': 0.08237}, 'lofo': {'V1': 0.10199, 'VM': 0.07835}}\n"}
+,{"stream_name":"stdout","time":200.550560879,"data":"[  3.3 min] AC {'lobo': {'V1': 0.09774, 'VM': 0.0824}, 'insample': {'V1': 0.098, 'VM': 0.0824}, 'lofo': {'V1': 0.10105, 'VM': 0.07838}}\n"}
+,{"stream_name":"stdout","time":236.438340335,"data":"[  3.9 min] ABC {'lobo': {'V1': 0.09771, 'VM': 0.08237}, 'insample': {'V1': 0.09797, 'VM': 0.08237}, 'lofo': {'V1': 0.10102, 'VM': 0.07835}}\n"}
+,{"stream_name":"stdout","time":246.642234622,"data":"[  4.0 min] AB {'V1': -0.00017, 'VM': -3e-05}\n"}
+,{"stream_name":"stdout","time":246.649901095,"data":"[  4.0 min] SUMMARY {\"A0\": {\"pass\": false, \"V1\": [-0.0, -0.0], \"VM\": [-0.0, -0.0]}, \"A\": {\"pass\": false, \"V1\": [-0.00013, -0.0011], \"VM\": [-0.0, -0.0]}, \"B_b1\": {\"pass\": false, \"V1\": [-4e-05, -5e-05], \"VM\": [-3e-05, -5e-05]}, \"B_b2\": {\"pass\": false, \"V1\": [-0.00013, -0.00017], \"VM\": [-0.00011, -0.00016]}, \"B_b3\": {\"pass\": false, \"V1\": [-0.00015, -0.0002], \"VM\": [-0.00013, -0.00018]}, \"B_b4\": {\"pass\": false, \"V1\": [-0.00025, -0.00033], \"VM\": [-0.00021, -0.00029]}, \"B\": {\"pass\": false, \"V1\": [-4e-05, -5e-05], \"VM\": [-3e-05, -5e-05]}, \"C_lobo\": {\"pass\": true, \"V1\": [0.09846, 0.09227], \"VM\": [0.0824, 0.07963]}, \"C_insample\": {\"pass\": true, \"V1\": [0.09872, 0.09257], \"VM\": [0.0824, 0.07964]}, \"C_lofo\": {\"pass\": true, \"V1\": [0.10202, 0.09409], \"VM\": [0.07838, 0.07568]}, \"C\": {\"pass\": true, \"V1\": [0.09846, 0.09227], \"VM\": [0.0824, 0.07963]}, \"BC_lobo\": {\"pass\": true, \"V1\": [0.09843, 0.09223], \"VM\": [0.08237, 0.0796]}, \"BC_insample\": {\"pass\": true, \"V1\": [0.09869, 0.09254], \"VM\": [0.08237, 0.07962]}, \"BC_lofo\": {\"pass\": true, \"V1\": [0.10199, 0.09406], \"VM\": [0.07835, 0.07565]}, \"BC\": {\"pass\": true, \"V1\": [0.09843, 0.09223], \"VM\": [0.08237, 0.0796]}, \"AC_lobo\": {\"pass\": true, \"V1\": [0.09774, 0.09116], \"VM\": [0.0824, 0.07963]}, \"AC_insample\": {\"pass\": true, \"V1\": [0.098, 0.09146], \"VM\": [0.0824, 0.07964]}, \"AC_lofo\": {\"pass\": true, \"V1\": [0.10105, 0.0927], \"VM\": [0.07838, 0.07567]}, \"AC\": {\"pass\": true, \"V1\": [0.09774, 0.09116], \"VM\": [0.0824, 0.07963]}, \"ABC_lobo\": {\"pass\": true, \"V1\": [0.09771, 0.09113], \"VM\": [0.08237, 0.0796]}, \"ABC_insample\": {\"pass\": true, \"V1\": [0.09797, 0.09143], \"VM\": [0.08237, 0.07961]}, \"ABC_lofo\": {\"pass\": true, \"V1\": [0.10102, 0.09268], \"VM\": [0.07835, 0.07565]}, \"ABC\": {\"pass\": true, \"V1\": [0.09771, 0.09113], \"VM\": [0.08237, 0.0796]}, \"AB\": {\"pass\": false, \"V1\": [-0.00017, -0.00114], \"VM\": [-3e-05, -5e-05]}}\n"}
+,{"stream_name":"stdout","time":246.649946965,"data":"[  4.0 min] DONE\n"}
+,{"stream_name":"stdout","time":246.921863485,"data":"### EXIT 0\n"}
+,{"stream_name":"stderr","time":249.737252656,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":249.737286102,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":250.077046184,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":250.077074804,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":252.177001788,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":253.449247801,"data":"[NbConvertApp] Writing 369275 bytes to __results__.html\n"}
+]
