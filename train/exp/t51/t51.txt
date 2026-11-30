@@ -1,0 +1,13 @@
+# T51 sweep (Colab T4, 2 streams dealt round-robin by colab_runner.sh; --out out/t51 is added by the runner).
+# N  = train/exp/t51/compactnet.py (defaults: width 20, LN2d + FiLM, causal GLtau30 base, Huber + confidence head,
+#      shared trunk + rank-4 hour adapter, same-hour day-mixup), seeds 0, 1, 2 on V1 and VM.
+# Da = the matched baseline: train/exp/t46/dualnet.py --single-head (T47 Da settings), seed 2 on V1 and VM; seeds 0
+#      and 1 are T47's runs (out/t46/T47Da_*), reused.
+train/exp/t46/dualnet.py --name T51Da_v1_s2 --split V1 --seed 2 --single-head --light
+train/exp/t46/dualnet.py --name T51Da_vm_s2 --split VM --seed 2 --single-head --light
+train/exp/t51/compactnet.py --name T51N_vm_s0 --split VM --seed 0 --base out/t51/glbase_vm.npy --light
+train/exp/t51/compactnet.py --name T51N_v1_s0 --split V1 --seed 0 --base out/t51/glbase_v1.npy --light
+train/exp/t51/compactnet.py --name T51N_v1_s1 --split V1 --seed 1 --base out/t51/glbase_v1.npy --light
+train/exp/t51/compactnet.py --name T51N_vm_s1 --split VM --seed 1 --base out/t51/glbase_vm.npy --light
+train/exp/t51/compactnet.py --name T51N_vm_s2 --split VM --seed 2 --base out/t51/glbase_vm.npy --light
+train/exp/t51/compactnet.py --name T51N_v1_s2 --split V1 --seed 2 --base out/t51/glbase_v1.npy --light
