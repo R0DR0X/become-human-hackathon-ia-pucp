@@ -269,6 +269,7 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 - L121 (S36): T74 launched (CPU bundle: cycle-seam increments, scale-separated weights, dry-tail fold).
 - L122 (T74 8168ad2): no pass. (a) cycle seams: no stitch visible at 06 UTC (RMS ratio ≈ 1.0); RH/T peaks at 12/13 and 23 UTC are sunrise/sunset; expanding-ridge kill test on V1 explains −2.0 % of the 30 km block-mean residual, blend −0.00117; a seam zoo member V1 +0.00010 / VM −0.00037. (b) scale-separated weights: LOBO chose RH/T +0.15 low-pass, V1 −0.00093 (0/6) / VM +0.00148 (May-only). (c) dry-tail fold (19 days: Feb 22-24, May 29-30, Jun 1-9, Jun 23-27; does not collapse to V2): no stable RH rule (κ best 0 on V1, −0.30 on VM, flat on the fold; V1 −0.00024). C20d/C20dm rebuilt exactly. Every model-side lever from T49, T53, T61, T70 and T72 has now been tested; only Da (C18a), the rollout (C18r), the C19 bundle and the dry member (C20d) moved the public score.
 - L123 (S37): T75, T76 and T77 launched together (disjoint surfaces).
+- L124 (user, 2026-12-01): "me gusta el producto lo voy a diseñar en otra sesion" (the user approves the deployed Nina Alerta at https://nina-alerta.rodrigopianto2005.workers.dev and will redesign it in another session; this session keeps to the model, S37).
 - L42: C11b and C11a scheduled for 2026-11-28 00:01 UTC (background job). Independent verify of T13/T14 (dac23ae and C11b recompute) PASS: unet.py defaults byte-identical, C11b = blend then fix, cross-fitted analog confirmed.
 
 ## Research-backed plan (T3)
