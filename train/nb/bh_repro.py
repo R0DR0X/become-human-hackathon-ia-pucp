@@ -473,12 +473,14 @@ def check_submission(path):
             "no_nan": not c.isna().any().any()}
 
 
-def find_reference(root, target, csv_sha256=None):
+def find_reference(root, target, csv_sha256=None, extra=()):
     """The original submission of `target` for the optional comparison: train/exp/out/cands/<target>.csv in the
-    development repository, else <target>.csv or <target>.zip (a zip holding <target>.csv) in any Kaggle input (e.g. a
-    private reference dataset). When csv_sha256 is given the CSV bytes must match it. Returns a path or None."""
+    development repository (or one of the repository-relative paths in `extra`, e.g. a kernel output fetched into the
+    repository), else <target>.csv or <target>.zip (a zip holding <target>.csv) in any Kaggle input (e.g. a private
+    reference dataset or kernel output). When csv_sha256 is given the CSV bytes must match it. Returns a path or None."""
     import zipfile
     cands = [os.path.join(root, "train", "exp", "out", "cands", f"{target}.{ext}") for ext in ("csv", "zip")]
+    cands += [os.path.join(root, p) for p in extra]
     cands += sorted(glob.glob(f"/kaggle/input/**/{target}.csv", recursive=True))
     cands += sorted(glob.glob(f"/kaggle/input/**/{target}.zip", recursive=True))
     for c in cands:

@@ -12,10 +12,11 @@ md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md("""
-# Notebook de reproducibilidad · submission C18a (LB público 0.51259)
+# Notebook de reproducibilidad · submission C19 (LB público 0.51392)
 
-Este notebook reproduce nuestra submission final, **C18a**. La predicción combina cuatro familias de modelos y un
-modelo especial para las 00 UTC:
+Este notebook reproduce nuestra submission final, **C19**. C19 es **C18a** (LB 0.51259, descrita en los puntos 1–6)
+más tres piezas fijadas de antemano (punto 7). La predicción combina cinco familias de modelos y un modelo especial
+para las 00 UTC:
 
 1. **Slot U-Net** = 0.5 · **ens20** + 0.5 · **Da**:
    - **ens20**: el promedio con pesos iguales de **20 U-Nets residuales** entrenadas con toda la data de
@@ -44,6 +45,26 @@ modelo especial para las 00 UTC:
    toda la mezcla a esa hora: `final = α · modelo00 + (1 − α) · mezcla`, con α = 0.56 (RH), 0.97 (T), 0.97 (U),
    0.96 (V).
 6. La humedad relativa se recorta a [0, 100].
+7. **C19** (`train/exp/t62/t62_build.py`) agrega a C18a:
+   - **AR**, un **rollout autorregresivo lineal** en el espacio de las 75 primeras componentes principales del WRF
+     (por variable): parte cada día del modelo de las 00 UTC y avanza hora a hora con una ridge sobre el estado
+     anterior y el GFS (`train/exp/t58/t58_lib.py`). Tiene su propio peso, que se quita en proporción a los otros
+     slots: RH 0.15, T 0.15, U 0, V 0.10.
+   - **zoo5 no circular** (variante a1 de `train/exp/t43/zoo43.py`): las 4 ridges por hora de zoo5 se reajustan para
+     las 03…21 UTC con la distancia horaria |hora − h| (sin dar la vuelta por medianoche) y sin las filas de las
+     00 UTC, que el WRF arranca de cero. GLtau30 y las 00 UTC quedan igual.
+   - **Compuerta por distancia para U y V**: para cada día de test, `d` es la distancia de Mahalanobis del (U, V)
+     medio del GFS interpolado sobre el dominio respecto a los días de entrenamiento. Los días lejanos
+     (`d > 1.5`, 19 de 33) mueven `min(w0, 0.12 · (d − 1.5))` del peso del slot U-Net a zoo5.
+
+   Pesos por variable de C19 en las horas 03–21 UTC (antes de la compuerta):
+
+   | Variable | slot U-Net | zoo5 a1 | LGBr | AR |
+   |---|---|---|---|---|
+   | RH | 0.4675 | 0.3825 | 0 | 0.15 |
+   | T | 0.34 | 0.3825 | 0.1275 | 0.15 |
+   | U | 0.55 | 0.30 | 0.15 | 0 |
+   | V | 0.495 | 0.315 | 0.09 | 0.10 |
 
 Las ridges no tienen azar: se reajustan aquí mismo con la data oficial (FBn3 ~2 min y las 5 ridges por hora ~3 min
 con 4 núcleos de CPU; el notebook entero usa < 3 GB de RAM), en vez de guardar cientos de MB de coeficientes. El
@@ -52,31 +73,36 @@ mismo. Los 4 modelos LightGBM de LGBr (~80 MB, `models/LGBr_full_{RH,T,U,V}.txt`
 toma ~90 min de CPU; el notebook comprueba su sha256 y predice con ellos. Los pesos de las 3 redes Da (fp32, 35 MB
 cada una) vienen de la salida del notebook privado de Kaggle que las entrenó (`rodrigopiantoanton/bh-t52-da`); el
 notebook comprueba su sha256 (guardado en `models/manifest.json`) y predice el test con ellas en CPU (~1 min).
+Las tres piezas de C19 también se reajustan aquí con la data oficial (~3 min): no guardan pesos.
 
 Tiene dos modos, que se eligen con la variable `MODE` de la celda siguiente. La variable `TARGET` elige la
-submission: `"C18a"` (por defecto), `"C17b"` (LB 0.51159: la misma receta con el slot U-Net = ens20, sin Da),
+submission: `"C19"` (por defecto), `"C18a"` (LB 0.51259: C19 sin el punto 7), `"C17b"` (LB 0.51159: la misma receta con el slot U-Net = ens20, sin Da),
 `"C15a"` (LB 0.51077: 0.60 · ens20 + 0.40 · zoo8, la misma idea sin LightGBM ni Da y con pesos iguales para las 4
 variables), o las anteriores `"C10"` (LB 0.49673) y `"C1"` (LB 0.49650), que solo usan las U-Nets con una corrección
 lineal del viento a las 00 UTC (y, en C10, una proyección PCA).
 
 | Modo | Qué hace | Tiempo aproximado |
 |---|---|---|
-| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (en Kaggle: el dataset privado `rodrigopiantoanton/bh-weights` y, para C17b y C18a, la salida del notebook privado `rodrigopiantoanton/bh-t22b-full` con los modelos LightGBM; para C18a también la salida del notebook privado `rodrigopiantoanton/bh-t52-da` con las 3 redes Da; todos adjuntos como inputs), predice el periodo de test con las U-Nets, reajusta las ridges, predice LGBr y escribe `submission.csv`. ~30 min en una CPU de 4 núcleos; las U-Nets tardan pocos minutos en GPU |
-| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego hace lo mismo que `predict`; para C17b y C18a también reentrena LightGBM (`train/exp/t23/ridge_oof.py` y `train/exp/t22b/t22b_lgb.py`, semilla 0, ~90 min con 4 CPU); para C18a también las 3 redes Da (`train/exp/t46/dualnet.py --single-head --split full --seed 0/1/2`, ~16 min cada una en una T4). ~70 min en Kaggle con 2× T4, más Da, ridges y LightGBM |
+| `"predict"` (por defecto) | Carga los pesos fp16 de `models/` (en Kaggle: el dataset privado `rodrigopiantoanton/bh-weights` y, para C17b y C18a, la salida del notebook privado `rodrigopiantoanton/bh-t22b-full` con los modelos LightGBM; para C18a y C19 también la salida del notebook privado `rodrigopiantoanton/bh-t52-da` con las 3 redes Da; todos adjuntos como inputs), predice el periodo de test con las U-Nets, reajusta las ridges, predice LGBr y escribe `submission.csv`. ~30 min en una CPU de 4 núcleos; las U-Nets tardan pocos minutos en GPU |
+| `"train"` | Reentrena los 20 miembros desde la data oficial, con sus semillas fijas, y luego hace lo mismo que `predict`; para C17b y C18a también reentrena LightGBM (`train/exp/t23/ridge_oof.py` y `train/exp/t22b/t22b_lgb.py`, semilla 0, ~90 min con 4 CPU); para C18a y C19 también las 3 redes Da (`train/exp/t46/dualnet.py --single-head --split full --seed 0/1/2`, ~16 min cada una en una T4). ~70 min en Kaggle con 2× T4, más Da, ridges y LightGBM |
 
 Reglas que cumple: solo usa la data oficial de la competencia (`train.npz`, `test.npz`, `static.npz`), semillas fijas,
 rutas relativas y pesos en `models/`. El código de entrenamiento y de predicción es el mismo que usamos en los
 experimentos (`train/exp/unet.py`, `train/exp/t46/dualnet.py`, `train/exp/fam2/fam_b.py`, `train/exp/t29/zoo.py`,
 `train/exp/t41/zoo5_full.py`, `train/exp/t22b/t22b_lgb.py`, `train/exp/t25/h00.py`, `train/common.py`); este
-notebook solo lo orquesta. La única copia es el camino de predicción de `dualnet.py` (`train/nb/da_repro.py`),
-porque ese script entrena y predice dentro de una sola función; la red se importa del mismo `dualnet.py`.
+notebook solo lo orquesta. Las copias son el camino de predicción de `dualnet.py` (`train/nb/da_repro.py`),
+porque ese script entrena y predice dentro de una sola función (la red se importa del mismo `dualnet.py`), y para
+C19 copias byte a byte de `train/exp/t58/t58_lib.py`, `train/exp/t58/t54_lib.py` y `train/exp/t43/zoo43.py` en
+`train/nb/c19/` (sha256 verificado contra el manifest) más los bloques de `train/exp/t62/t62_build.py` que arman C19,
+convertidos en funciones (`train/nb/c19_repro.py`).
 """)
 
 code("""
 # Configuration
 MODE = "predict"   # "predict": fp16 weights from models/  |  "train": retrain the 20 members, then predict
-TARGET = "C18a"    # "C18a": C17b with the U-Net slot 0.5 ens20 + 0.5 Da (3 dual-grid nets)  |  "C17b": per-variable
-                   # weights on ens20, zoo5, LGBr + 00 UTC model  |  "C15a": 0.60 ens20 + 0.40 zoo8 + 00 UTC model
+TARGET = "C19"     # "C19": C18a + rollout member, non-circular zoo5 (a1), U/V distance gate  |  "C18a": C17b
+                   # with the U-Net slot 0.5 ens20 + 0.5 Da (3 dual-grid nets)  |  "C17b": per-variable weights on
+                   # ens20, zoo5, LGBr + 00 UTC model  |  "C15a": 0.60 ens20 + 0.40 zoo8 + 00 UTC model
                    # |  "C10": C1 + PCA projection (k=75)  |  "C1"
 SMOKE = False      # True: quick code-path check (1 member; in train mode only 1 epoch; the ridges still refit)
 
@@ -86,8 +112,10 @@ MODE = os.environ.get("BH_MODE", MODE)                     # optional overrides 
 TARGET = os.environ.get("BH_TARGET", TARGET)
 SMOKE = os.environ.get("BH_SMOKE", str(SMOKE)).lower() in ("1", "true", "yes")
 assert MODE in ("predict", "train"), MODE
-assert TARGET in ("C18a", "C17b", "C15a", "C10", "C1"), TARGET
-RIDGES = TARGET in ("C15a", "C17b", "C18a")               # targets with FBn3, the zoo and the 00 UTC model
+assert TARGET in ("C19", "C18a", "C17b", "C15a", "C10", "C1"), TARGET
+RIDGES = TARGET in ("C15a", "C17b", "C18a", "C19")        # targets with FBn3, the zoo and the 00 UTC model
+DA_SLOT = TARGET in ("C18a", "C19")                         # targets with the U-Net slot 0.5 ens20 + 0.5 Da
+LGBR_ZOO5 = TARGET in ("C17b", "C18a", "C19")               # targets with zoo5, LGBr and the C17b coefficients
 print("MODE =", MODE, "| TARGET =", TARGET, "| SMOKE =", SMOKE)
 """)
 
@@ -105,7 +133,7 @@ contenga `manifest.json` y los 20 archivos `.pt`. En Kaggle basta con adjuntar e
 carpeta, en `models/` y en cualquier input de `/kaggle/input` que los contenga: en Kaggle, la salida del notebook
 privado `rodrigopiantoanton/bh-t22b-full`, que los entrenó (*Add Input → Your Work*). Las 3 redes Da de C18a se
 buscan igual (en `$BH_DA`, en `models/` o en cualquier input): en Kaggle, la salida del notebook privado
-`rodrigopiantoanton/bh-t52-da`, que las entrenó (*Add Input → Your Work*).
+`rodrigopiantoanton/bh-t52-da`, que las entrenó (*Add Input → Your Work*). C19 usa esos mismos inputs.
 """)
 
 code("""
@@ -165,7 +193,9 @@ que aportan diversidad al ensamble. La entrada `c17b` del manifest guarda la rec
 variable y por hora sobre [ens20, zoo5, LGBr, modelo00], los 5 miembros de zoo5, el sha256 y los argumentos de
 entrenamiento de los modelos LightGBM. La entrada `c18a` guarda lo que C18a agrega a C17b: el slot U-Net
 (0.5 · ens20 + 0.5 · Da), los argumentos de entrenamiento de Da, sus semillas y el sha256 de sus pesos. La entrada
-`c15a` guarda la receta de C15a (pesos de la mezcla, α de las 00 UTC, argumentos de FBn3 y las 7 ridges por hora).
+`c19` guarda lo que C19 agrega a C18a: los pesos del rollout, la configuración del rollout, de zoo5 a1 y de la
+compuerta (κ, d0 y las distancias `d` de los días de test con que se construyó C19), los coeficientes finales y el
+sha256 de las copias del código. La entrada `c15a` guarda la receta de C15a (pesos de la mezcla, α de las 00 UTC, argumentos de FBn3 y las 7 ridges por hora).
 """)
 
 code("""
@@ -181,22 +211,26 @@ table = pd.DataFrame([{
     "epochs": m["args"]["epochs"], "lags": m["args"]["lags"], "drop": m["args"]["drop"],
     "options": " ".join([f for f in FLAGS if m["args"].get(f)] + ([f"scoredw={m['args']['scoredw']}"] if m["args"].get("scoredw", 1) != 1 else [])),
 } for m in members])
-if TARGET in ("C17b", "C18a"):
+if LGBR_ZOO5:
     C17 = R.load_recipe(ROOT, manifest, "c17b")       # the Kaggle dataset's manifest (version 2) predates C17b
     print(len(members), "members | C17b weights", C17["weights"], "| 00 UTC alphas",
           {k: round(v, 4) for k, v in C17["alpha00"].items()})
     print("zoo5 members:", C17["zoo5"]["members"], "| FBn3", C17["fbn3"]["args"])
     print("LGBr boosters:", C17["lgbr"]["files"], "| best_iter", C17["lgbr"]["best_iter"])
-if TARGET == "C18a":
+if DA_SLOT:
     C18 = R.load_recipe(ROOT, manifest, "c18a")       # C18a = C17b with the U-Net slot 0.5 ens20 + 0.5 Da
     print("C18a U-Net slot", C18["slot"], "| Da seeds", C18["da"]["seeds"], "| Da args", C18["da"]["args"])
     print("Da weights:", C18["da"]["files"], "| from", C18["da"]["source_kernel"])
-elif TARGET == "C15a":
+if TARGET == "C19":
+    C19 = R.load_recipe(ROOT, manifest, "c19")        # C19 = C18a + rollout AR, zoo5 a1, U/V distance gate
+    print("C19 rollout weights", C19["rollout"]["w_R"], "| zoo5 a1 refit", C19["zoo_a1"]["refit_a1"],
+          "| gate", {k: C19["gate"][k] for k in ("vars", "kappa", "d0")})
+if TARGET == "C15a":
     C15 = manifest["c15a"]
     print(len(members), "members | C15a weights", C15["weights"], "| 00 UTC alphas",
           {k: round(v, 4) for k, v in C15["alpha00"].items()})
     print("zoo members:", list(C15["zoo"]["members"]), "+ FBn3", C15["fbn3"]["args"])
-else:
+elif TARGET in ("C17b", "C10", "C1"):
     print(len(members), "members | 00 UTC wind fix alpha =", manifest["windfix_alpha"])
 table
 """)
@@ -299,7 +333,7 @@ print("ens20 test means", dict(zip(VARS, ENS[hours(d["tte"]) % 3 == 0].mean((0, 
 """)
 
 md("""
-## 5b. C18a · Da: U-Nets de doble malla y slot U-Net (solo `TARGET = "C18a"`)
+## 5b. C18a · Da: U-Nets de doble malla y slot U-Net (solo `TARGET = "C18a"` o `"C19"`)
 
 **Da** (`train/exp/t46/dualnet.py --single-head --split full`) es la U-Net residual de `unet.py` (misma entrada fina
 en la malla WRF de 70×35: GFS interpolado con lags −2…+2, sesgo medio por hora y celda, 7 canales del terreno,
@@ -317,11 +351,11 @@ cada semilla se guarda en float16, como en el experimento, y se compara con la p
 pesos. En modo `train` se ejecuta `dualnet.py` con los argumentos y las semillas del manifest (requiere GPU).
 
 `Da` es el promedio de las 3 semillas y el **slot U-Net** de C18a es `0.5 · ens20 + 0.5 · Da`; en todo lo demás C18a
-es C17b (`train/exp/t52/t52_build.py`).
+es C17b (`train/exp/t52/t52_build.py`). C19 usa el mismo slot.
 """)
 
 code("""
-if TARGET == "C18a":
+if DA_SLOT:
     import da_repro as DR
     t0 = time.time()
     DAC = C18["da"]
@@ -380,7 +414,7 @@ if RIDGES:
 """)
 
 md("""
-## 7. Ridges por hora: zoo8 (C15a) y zoo5 (C17b)
+## 7. Ridges por hora: zoo8 (C15a) y zoo5 (C17b, C18a, C19)
 
 Cada píxel WRF se asigna a su celda GFS más cercana; los píxeles de una misma celda (40 grupos) comparten una matriz
 de diseño: las 4 variables GFS crudas en las 3×3 (o 5×5) celdas alrededor, en varios lags. Para cada hora evaluada
@@ -416,7 +450,7 @@ if TARGET == "C15a":
     saved = os.path.join("train", "exp", "out", "t29", "zoo8_full_test.npy")        # only in the development repo
     if os.path.exists(saved):
         print("max |zoo8 refit - saved run|", dict(zip(VARS, np.abs(ZOO8[sc] - np.load(saved)[sc]).max((0, 1, 2)).round(5).tolist())))
-elif TARGET in ("C17b", "C18a"):
+elif LGBR_ZOO5:
     t0 = time.time()
     ZOO5, zoo_secs = R.fit_zoo5(d)
     T_ZOO = time.time() - t0
@@ -430,7 +464,7 @@ elif TARGET in ("C17b", "C18a"):
 """)
 
 md("""
-## 7c. C17b · LGBr: LightGBM sobre FBn3 (solo `TARGET = "C17b"` o `"C18a"`)
+## 7c. C17b · LGBr: LightGBM sobre FBn3 (solo `TARGET = "C17b"`, `"C18a"` o `"C19"`)
 
 LGBr (`train/exp/t22b/t22b_lgb.py`) es un modelo LightGBM por variable que predice el residuo `WRF − FBn3` en cada
 (hora, píxel). Sus 140 entradas: el GFS interpolado de las 4 variables en los lags −1, 0, +1; las 3×3 celdas GFS
@@ -451,7 +485,7 @@ evaluadas (~4 min con 4 núcleos, 31 min el notebook entero en una CPU de Kaggle
 """)
 
 code("""
-if TARGET in ("C17b", "C18a"):
+if LGBR_ZOO5:
     t0 = time.time()
     LG = C17["lgbr"]
     if MODE == "train":
@@ -479,7 +513,54 @@ if TARGET in ("C17b", "C18a"):
 """)
 
 md("""
-## 8. Mezcla y modelo de las 00 UTC (solo `TARGET = "C18a"`, `"C17b"` o `"C15a"`)
+## 7d. C19 · rollout AR, zoo5 no circular y distancia de cada día (solo `TARGET = "C19"`)
+
+Las tres piezas de C19 se reajustan con la data oficial, sin azar (soluciones ridge en float64), con el mismo código
+con que se construyó C19 en el notebook privado de Kaggle `rodrigopiantoanton/bh-t62-build`
+(`train/exp/t62/t62_build.py`); `train/nb/c19/` tiene copias byte a byte de `t58_lib.py`, `t54_lib.py` (T58) y
+`zoo43.py` (T43), y su sha256 se comprueba contra el manifest.
+
+1. **AR** (`t58_lib.ar_member`, ~1 min). Por variable, la base son las 75 primeras componentes principales de los
+   campos WRF de entrenamiento (centradas por píxel, divididas por la constante C_v de la métrica). El estado de
+   cada hora es `z` (4 × 75); el modelo es `z_h = z_{h−1} + ridge([z_{h−1}, GFS proyectado en las 25 primeras
+   componentes a las horas h−1, h, h+1, hora del día])`, entrenado con las transiciones horarias del mismo día.
+   λ se elige haciendo el rollout de los últimos 14 días de entrenamiento (con un modelo ajustado con los días
+   anteriores) y luego se reajusta con todo. En el test, cada día parte de la proyección del modelo de las 00 UTC
+   y avanza hora a hora hasta las 21 UTC. Se comprueba que el λ elegido es el del manifest.
+2. **zoo5 a1** (`zoo43.member43` modo a1, ~2 min). Las ridges HLc5, HLd_tau30, HLg_lag6 y HLf_lag0 se reajustan
+   para las 03…21 UTC con pesos `exp(−½ (|hora − h|/σ)²)` sin dar la vuelta por medianoche y sin las filas de las
+   00 UTC; GLtau30 es el de zoo5, y las 00 UTC se quedan con zoo5. Control incorporado: a las 09, 12 y 15 UTC el
+   modo a1 selecciona las mismas filas que zoo5, así que zoo5 a1 debe ser igual a zoo5 a esas horas.
+3. **Distancia `d` de cada día de test** (`t54_lib.mahalanobis`): el (U, V) medio del día del GFS interpolado sobre
+   el dominio, en distancia de Mahalanobis a la nube de los días de entrenamiento. Se compara con las distancias
+   guardadas en el manifest.
+""")
+
+code("""
+if TARGET == "C19":
+    import c19_repro as C19R
+    t0 = time.time()
+    C19R.check_copies(ROOT, C19["code"]["copies_sha256"])
+    ctx = C19R.context()
+    AR, ar_info = C19R.rollout_test(ctx, d["tte"], ZOO5, h00_model)
+    print("AR:", {k: ar_info[k] for k in ("lam", "basis_explained_var", "n_transitions", "missing_hours_in_rollout",
+                                          "days_without_00", "scored_rows_filled_with_zoo5", "seconds")})
+    assert ar_info["lam"] == C19["rollout"]["lam"], (ar_info["lam"], C19["rollout"]["lam"])
+    ZOOA1, a1_info = C19R.zoo_a1(ctx, d["tte"], ZOO5)
+    print("zoo5 a1:", a1_info)
+    D_TEST, DAYS = C19R.gate_distance(ctx, d["ttr"], d["tte"])
+    del ctx; gc.collect()
+    assert DAYS == C19["gate"]["days"], "test days differ from the manifest"
+    dd = float(np.abs(D_TEST - np.asarray(C19["gate"]["d_test"])).max())
+    print("gate d per test day:", D_TEST.round(3).tolist(), f"| max |d - manifest| {dd:.2e}",
+          "| days with d > d0:", int((D_TEST > C19["gate"]["d0"]).sum()))
+    assert dd < 1e-3, dd
+    T_C19 = time.time() - t0
+    print(f"C19 pieces {T_C19 / 60:.1f} min")
+""")
+
+md("""
+## 8. Mezcla y modelo de las 00 UTC (solo `TARGET = "C19"`, `"C18a"`, `"C17b"` o `"C15a"`)
 
 En cada hora evaluada, en C17b `mezcla = w_ens · ens20 + w_zoo5 · zoo5 + w_LGBr · LGBr` con los pesos por variable de
 la tabla de arriba; en C18a es la misma mezcla con el slot U-Net (`0.5 · ens20 + 0.5 · Da`) en el lugar de ens20; en
@@ -491,6 +572,12 @@ mismo instante (λ = 0.01·n). A las 00 UTC, `final = α · modelo00 + (1 − α
 [0, 100]. Es el mismo camino (`assemble` de `train/exp/t22d/t22d_build.py`) con el que `train/exp/t41/t41_build.py`
 construyó C17b, `train/exp/t52/t52_build.py` construyó C18a y `train/exp/t29/t29_build.py` construyó C15a; para C17b
 y C18a se usan los coeficientes guardados en el manifest (8 horas × 4 variables × [slot U-Net, zoo5, LGBr, modelo00]).
+
+En C19 los coeficientes de C17b se extienden a [slot U-Net, zoo5 a1, LGBr, AR, modelo00]: el peso de AR de cada
+variable (RH 0.15, T 0.15, U 0, V 0.10) se quita en proporción a los otros slots, y a las 00 UTC se multiplica por
+(1 − α). Luego, para U y V, cada día con `d > 1.5` suma `s · (zoo5 a1 − slot U-Net)` con
+`s = min(w0_slot, 0.12 · (d − 1.5))` (por (1 − α) a las 00 UTC), es decir, pasa ese peso del slot U-Net a zoo5 a1
+(`train/exp/t62/t62_build.py`). Se comprueba que los coeficientes coinciden con los guardados en el manifest.
 """)
 
 code("""
@@ -504,6 +591,16 @@ elif TARGET == "C18a":
     P = R.assemble_coef([SLOT, ZOO5, LGBR], C17["coef"], H0, d["tte"])      # the C17b coefficients (t52_build.py)
     del SLOT, ZOO5, LGBR, H0
     print("C18a test means", dict(zip(VARS, P[hours(d["tte"]) % 3 == 0].mean((0, 1, 2)).round(3).tolist())))
+elif TARGET == "C19":
+    H0 = R.predict_h00(h00_model, d)
+    w_R = [C19["rollout"]["w_R"][v] for v in VARS]
+    P, gate_info = C19R.assemble_c19(R, SLOT, ZOOA1, LGBR, AR, C17["coef"], w_R, C19["gate"]["kappa"],
+                                     C19["gate"]["d0"], H0, d["tte"], D_TEST, DAYS)
+    assert np.allclose(gate_info["coef"], C19["coef"], rtol=0, atol=1e-12), "C19 coefficients differ from the manifest"
+    del SLOT, ZOO5, ZOOA1, LGBR, AR, H0
+    print("gate: days with d > d0", gate_info["n_days_d_gt_d0"], "| mean shift on the scored rows (RH, T, U, V)",
+          np.round(gate_info["mean_shift_scored"], 5).tolist())
+    print("C19 test means", dict(zip(VARS, P[hours(d["tte"]) % 3 == 0].mean((0, 1, 2)).round(3).tolist())))
 elif TARGET == "C15a":
     C15 = manifest["c15a"]
     H0 = R.predict_h00(h00_model, d)
@@ -570,7 +667,7 @@ checks = R.check_submission(SUB)
 print(SUB, checks, R.sha256(SUB))
 assert all(checks.values())
 times = {"unet_predict_min": globals().get("T_UNET"), "fbn3_min": globals().get("T_FBN3"), "zoo_min": globals().get("T_ZOO"),
-         "lgbr_min": globals().get("T_LGBR"), "da_min": globals().get("T_DA")}
+         "lgbr_min": globals().get("T_LGBR"), "da_min": globals().get("T_DA"), "c19_min": globals().get("T_C19")}
 print("minutes:", {k: round(v / 60, 1) for k, v in times.items() if v is not None},
       f"| total {(time.time() - T_START) / 60:.1f} min")
 """)
@@ -578,17 +675,19 @@ print("minutes:", {k: round(v / 60, 1) for k, v in times.items() if v is not Non
 md("""
 ## 11. Comparación con la submission original (opcional)
 
-Solo si existe el CSV original (`train/exp/out/cands/C18a.zip`, `C17b.csv`, `C15a.csv`, `C10.csv` o `C1.csv`, en el
-repositorio de desarrollo, o `<TARGET>.csv` / `<TARGET>.zip` en un input de Kaggle, p. ej. un dataset privado de
-referencia; para C18a, C17b y C15a se verifica antes su sha256 contra el manifest). Los pesos en fp16 producen
+Solo si existe el CSV original (`train/exp/t62/out/bh-t62-build/out/C19.zip`, `train/exp/out/cands/C18a.zip`,
+`C17b.csv`, `C15a.csv`, `C10.csv` o `C1.csv`, en el repositorio de desarrollo, o `<TARGET>.csv` / `<TARGET>.zip` en un
+input de Kaggle, p. ej. un dataset privado de referencia o la salida del notebook privado `bh-t62-build` para C19;
+para C19, C18a, C17b y C15a se verifica antes su sha256 contra el manifest). Los pesos en fp16 producen
 diferencias muy pequeñas respecto al CSV original, que se generó con los pesos en fp32 (del orden de un paso de
 float16 de un miembro). El resultado se guarda también en `OUT/compare_<TARGET>.json`.
 """)
 
 code("""
 KEY = TARGET.lower()
-REF_SHA = R.load_recipe(ROOT, manifest, KEY).get(f"{KEY}_csv_sha256") if KEY in ("c18a", "c17b", "c15a") else None
-REF = None if SMOKE else R.find_reference(ROOT, TARGET, REF_SHA)
+REF_SHA = R.load_recipe(ROOT, manifest, KEY).get(f"{KEY}_csv_sha256") if KEY in ("c19", "c18a", "c17b", "c15a") else None
+REF_EXTRA = [C19["reference"]] if TARGET == "C19" else []
+REF = None if SMOKE else R.find_reference(ROOT, TARGET, REF_SHA, extra=REF_EXTRA)
 if REF:
     cmp = dict(R.compare_csv(SUB, REF), reference=REF, reference_csv_sha256=REF_SHA, submission_sha256=R.sha256(SUB))
     print(json.dumps(cmp, indent=1))
