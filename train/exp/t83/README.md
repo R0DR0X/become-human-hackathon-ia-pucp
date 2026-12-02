@@ -33,4 +33,10 @@ The C20d analog reproduces V1 0.4983326, V2 0.4981375 and VM 0.4514645 exactly.
 - The build rule needs ≥ +0.0003 on V1 **and** V2, so it fails and C26v is not built.
 - On the C26 base, λ_RH00 → +0.04 (≈ 0). After item 1, the 00 UTC part of the public RH direction is gone. C26b is not built.
 
-**Candidates:** `out/bh-t83-build/out/C26.zip` and `C26m.zip` (sha256 in the `.txt` files and in `t83_build.json`).
+**Candidates:** `out/bh-t83-build/out/C26.zip`, `C26m.zip` and `C26m2.zip` (sha256 in the `.txt` files and in
+`t83_build.json`).
+
+- C26m2 was added by a parent decision after the validation run. It is C26 plus the C19m shift without its 00 UTC RH
+  part: RH gets −0.2534·D_RH at 03-21 UTC only, and V gets +0.1102·D_V at all hours.
+- bh-t83-build v2 rebuilt C26 and C26m csv-identical to v1. Their zip sha256 changed only because zip timestamps
+  differ.

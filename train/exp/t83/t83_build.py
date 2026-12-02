@@ -9,6 +9,7 @@ add_tau10), all sha256-checked, plus the competition data (00 UTC model refit an
      C26  = assembly with the 00 UTC RH coefficients: zoo 0 (its weight to SLOT), alpha_RH = --alpha-rh, H0 RH from
             the rh_phys model, rollout from the new frame; then the U/V gate (t63_build.rebuild_c19 arithmetic).
      C26m = C26 + the C19m shift (lambda RH -0.2534, V +0.1102; D from the C19 members), RH clipped.
+     C26m2 = C26m without the 00 UTC RH part of the shift (RH shifted at 03-21 UTC only; parent decision).
   3. C26v = C20d + lambda_val . D (groups RH 00, RH 03-21, V; --lam-c20d); C26b = C26 + lambda_val(C26) . D (--lam-c26).
   4. per zip: sanity checks and sha256; t83_build.json and <name>.txt.
 
@@ -33,7 +34,7 @@ LAM_PUB = {"RH": -0.2534, "T": 0.0, "U": 0.0, "V": 0.1102}                      
 W_R19 = np.array([0.15, 0.15, 0.0, 0.10])
 KAPPA, D0 = 0.12, 1.5
 GATE_VARS = (2, 3)
-ALL_CANDS = ("C26", "C26m", "C26v", "C26b")
+ALL_CANDS = ("C26", "C26m", "C26m2", "C26v", "C26b")
 
 
 def sha256(path):
@@ -95,7 +96,7 @@ def main():
     a = ap.parse_args()
     cands = [c for c in a.cands.split(",") if c]
     assert all(c in ALL_CANDS for c in cands), cands
-    need26 = any(c in ("C26", "C26m", "C26b") for c in cands)
+    need26 = any(c in ("C26", "C26m", "C26m2", "C26b") for c in cands)
     if need26:
         assert a.alpha_rh is not None and 0 <= a.alpha_rh <= 1, a.alpha_rh
     lam20 = parse_lam(a.lam_c20d) if "C26v" in cands else None
@@ -302,6 +303,11 @@ def main():
             emit("C26m", s, {"C20dm": c20m, "C26": c26},
                  "C26 + the C19m public shift (lambda RH -0.2534, V +0.1102, D from the C19 members); RH clipped",
                  {"RH_clip": clip})
+        if "C26m2" in cands:                                   # parent decision after T83: no 00 UTC RH shift
+            s, clip = shifted(c26, {"RH": np.where(hrow == 0, 0.0, LAM_PUB["RH"]), "V": LAM_PUB["V"]})
+            emit("C26m2", s, {"C26": c26, "C20dm": c20m},
+                 "C26 + the C19m public shift without its 00 UTC RH part (RH -0.2534 D_RH at 03-21 UTC only, 0 at "
+                 "00 UTC; V +0.1102 D_V at all hours; D from the C19 members); RH clipped", {"RH_clip": clip})
 
     # ---- 3. item 2 candidates
     if "C26v" in cands:
