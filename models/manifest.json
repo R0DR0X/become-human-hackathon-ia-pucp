@@ -1707,5 +1707,85 @@
     "mean_abs": 0.017204247062461347
    }
   }
+ },
+ "c20dm": {
+  "submission": "C20dm",
+  "public_lb": 0.51481,
+  "c20dm_csv_sha256": "fa50f3cb2fc5371bdb8faca76835d56ab55b7d126b1f638ad9ec0a2337f8c4f5",
+  "c20dm_zip_sha256": "b917e806674ab5be5c55331f9d5dee2da24be43185690ff2f442141728b94b96",
+  "recipe": "C20d (entry c20d) + sum_v lam_v D_v, rounded to 3 decimals, RH clipped to [0, 100] afterwards; lam RH -0.2534, T 0, U 0, V +0.1102; D_v = mean over the 33 test days of (ZOOA1 - SLOT) per scored hour x pixel for variable v, from the C19 members (ZOOA1 = zoo5 a1, SLOT = 0.5 ens20 + 0.5 Da), broadcast over the test days; applied to the C20d submission as written (train/exp/t66/t66_build.py 'shifted', the C19m shift of train/exp/t63/t63_build.py combo mode)",
+  "lam_fitted_on_public_leaderboard": true,
+  "lam_source": "vertex of the 8 T63 public-leaderboard probes P_v+- = C19 +- 0.3 D_v (train/exp/t63/vertex.py, L110): RH -0.2534, T +0.0044, U -0.0616, V +0.1102; only RH and V kept. C20d is the clean version (no constant fitted on the public leaderboard)",
+  "lam": {
+   "RH": -0.2534,
+   "T": 0.0,
+   "U": 0.0,
+   "V": 0.1102
+  },
+  "base_recipe": "c20d",
+  "build_script": "train/exp/t66/t66_build.py --config add_tau10",
+  "build_kernel": "rodrigopiantoanton/bh-t66-build",
+  "reference": "train/exp/t66/out/bh-t66-build-add_tau10/out/C20dm.zip",
+  "D": {
+   "members": "ZOOA1 - SLOT of C19",
+   "hours": [
+    0,
+    3,
+    6,
+    9,
+    12,
+    15,
+    18,
+    21
+   ],
+   "n_test_days": 33,
+   "stats_t63": {
+    "RH": {
+     "DD_over_N": 12.139063,
+     "mean_D": -1.353056
+    },
+    "T": {
+     "DD_over_N": 0.355184,
+     "mean_D": -0.03945
+    },
+    "U": {
+     "DD_over_N": 0.252094,
+     "mean_D": -0.019843
+    },
+    "V": {
+     "DD_over_N": 0.205512,
+     "mean_D": -0.004673
+    }
+   },
+   "stats_source": "train/exp/t63/out/bh-t63-combo/bh-t63-combo.log ('D stats')"
+  },
+  "RH_clip": 240,
+  "code": {
+   "inference": "train/nb/c20dm_repro.py (the D block and `shifted` of t66_build.py main() as functions)"
+  },
+  "test_means": {
+   "RH": 55.50788427179964,
+   "T": 282.02017806277064,
+   "U": -1.0695539131106986,
+   "V": -0.5668608704390848
+  },
+  "vs_C19": {
+   "RH": {
+    "max_abs": 5.869000000000007,
+    "mean_abs": 0.6791588280766852
+   },
+   "T": {
+    "max_abs": 0.22500000000002274,
+    "mean_abs": 0.010319135745207207
+   },
+   "U": {
+    "max_abs": 0.44700000000000006,
+    "mean_abs": 0.017174642857142857
+   },
+   "V": {
+    "max_abs": 0.601,
+    "mean_abs": 0.03943261440940013
+   }
+  }
  }
 }
