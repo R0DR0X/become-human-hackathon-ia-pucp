@@ -1635,5 +1635,77 @@
    "U": -1.0721042547928266,
    "V": -0.569108073593074
   }
+ },
+ "c20d": {
+  "submission": "C20d",
+  "public_lb": 0.51425,
+  "c20d_csv_sha256": "16bc87623115fe60e0341837fe30f72a5f5564040c405da514e4cab3e9e04b42",
+  "c20d_zip_sha256": "95290158cd5a0b93fe498d065218aff40a05a05db50a2dfe41ca573b7b24a790",
+  "recipe": "C19 (entry c19) with the zoo slot at 03..21 UTC = (5 ZOOA1 + DRY_tau10) / 6, RH clipped (config add_tau10 of train/exp/t66/PREREG.md); DRY_tau10 = zoo5 a1 (HLc5, HLd_tau30, HLg_lag6, HLf_lag0 in mode a1, GLtau30) refitted on all training days with the extra row weight e(t) = 1 from 2024-05-26 00 UTC on and exp(-(onset - t) / 10 d) before, RH-clipped mean of the 5 members; 00 UTC zoo rows = ZOOA1; the U/V distance gate moves weight to this zoo slot; coefficients, rollout, LGBr, U-Net slot and 00 UTC model as C19 (train/exp/t66/t66_build.py)",
+  "base_recipe": "c19",
+  "build_script": "train/exp/t66/t66_build.py --config add_tau10",
+  "build_kernel": "rodrigopiantoanton/bh-t66-build",
+  "reference": "train/exp/t66/out/bh-t66-build-add_tau10/out/C20d.zip",
+  "dry_zoo": {
+   "config": "add_tau10",
+   "use": "add",
+   "weight": "tau10",
+   "onset": "2024052600",
+   "tau_days": 10.0,
+   "members": [
+    "HLc5",
+    "HLd_tau30",
+    "HLg_lag6",
+    "GLtau30",
+    "HLf_lag0"
+   ],
+   "code": "t66_lib.member66(names=['base', 'tau10']) + t66_lib.mean_members; 'base' checked == ZOOA1",
+   "DRY_minus_ZOOA1_03_21_mean": [
+    0.5487178564071655,
+    0.022090209648013115,
+    0.047394704073667526,
+    0.046303752809762955
+   ],
+   "ZN_minus_ZOOA1_03_21_mean_abs": [
+    0.34094616770744324,
+    0.030833009630441666,
+    0.05265327915549278,
+    0.05067957192659378
+   ]
+  },
+  "coef": "c19",
+  "code": {
+   "inference": "train/nb/c20d_repro.py (the zoo refit block of t66_build.py main() as a function) + train/nb/c19_repro.assemble_c19 with ZOOA1 replaced",
+   "copies": {
+    "train/nb/c20d/t66_lib.py": "train/exp/t66/t66_lib.py"
+   },
+   "copies_sha256": {
+    "train/nb/c20d/t66_lib.py": "e6e32c3ddc0c922eae44b7f1e2506595678f506d3e2a46ad5b90a0af9f525cc9"
+   }
+  },
+  "test_means": {
+   "RH": 55.16509506648113,
+   "T": 282.02017806277064,
+   "U": -1.0695539131106986,
+   "V": -0.5663442377860236
+  },
+  "vs_C19": {
+   "RH": {
+    "max_abs": 1.7389999999999972,
+    "mean_abs": 0.11411344774273345
+   },
+   "T": {
+    "max_abs": 0.22500000000002274,
+    "mean_abs": 0.010319135745207207
+   },
+   "U": {
+    "max_abs": 0.44700000000000006,
+    "mean_abs": 0.017174642857142857
+   },
+   "V": {
+    "max_abs": 0.367,
+    "mean_abs": 0.017204247062461347
+   }
+  }
  }
 }
