@@ -318,6 +318,7 @@ Branch: `feat/model-iteration`. The final deliverable is `train/submission_noteb
 - L148 (S44): final pair C28l (clean, 0.51504) + C28lm2 (best public, 0.51571); T91 launched for the notebook. Leaderboard: #6 THE AVENGERZ 0.51651, #7 us 0.51571.
 - L149: T92 launched (L1→MSE U-Nets for the ens20 half of the slot, following the T90 result).
 - L150 (T91 5365b22): notebook TARGET C28l (default) and C28lm2 reproduce their zips on private Kaggle CPU kernels: bh-t91-c28l-cpu 40.1 min and bh-t91-c28lm2-cpu v2 36.1 min (max |Δ| RH 0.005, T 0.015, U 0.001, V 0.001 for both); L1→MSE Da weights from the kernel output bh-t90-full, sha256 in manifest "c28l"; inference code checked equal to dualnet.py on every run; C28lm2 v1 crashed on a recipe-selection line in section 7g (NameError), fixed in v2 without changing C20dm/C26m2 behaviour. The final pair C28l + C28lm2 is reproducible. T92 GPU kernel queued since 13:19 UTC.
+- L151 (user: "y en colab no puedes"): the Colab CLI answers again without asking for sign-in (token in ~/.config/colab-cli); the T92 worker was told to run its 12 V1/VM runs on a Colab T4 if the Kaggle GPU kernel bh-t92 is still queued, keeping whichever complete set arrives first.
 - L42: C11b and C11a scheduled for 2026-11-28 00:01 UTC (background job). Independent verify of T13/T14 (dac23ae and C11b recompute) PASS: unet.py defaults byte-identical, C11b = blend then fix, cross-fitted analog confirmed.
 
 ## Research-backed plan (T3)
