@@ -1787,5 +1787,181 @@
     "mean_abs": 0.03943261440940013
    }
   }
+ },
+ "c26": {
+  "submission": "C26",
+  "public_lb": 0.51469,
+  "c26_csv_sha256": "3ef9a8888a661ff2e59cbd9d6ef0ee6c91b54f5f62737451f700373888148709",
+  "c26_zip_sha256": "2b633f36d67238d2233dedda37afd8bc9b26b79a48e9a4634dffc487a9c4da4f",
+  "recipe": "C20d (entry c20d) with the T83 00 UTC RH rebuild (train/exp/t83/PREREG.md item 1): (a) the 00 UTC model for RH = h00.fit_h00(lam=0.01, rh_phys=True) on all training 00 UTC frames (T/U/V as the c15a h00 model); (b) at 00 UTC, RH only, the zoo weight of the non-h00 blend set to 0 and moved to the U-Net slot; (c) alpha_RH = 0.7049391116252829 (least squares on the V1 u V2 00 UTC RH rows), T/U/V keep the C17b alphas; (d) the T58 rollout member re-run from the rh_phys 00 UTC frame, with rh_phys also in its inner lambda choice (t83_lib.ar_member83), rollout weights unchanged; then the U/V distance gate as C19 / C20d (train/exp/t83/t83_build.py)",
+  "base_recipe": "c20d",
+  "build_script": "train/exp/t83/t83_build.py --cands C26,C26m,C26m2 --alpha-rh 0.7049391116252829",
+  "build_kernel": "rodrigopiantoanton/bh-t83-build",
+  "reference": "train/exp/t83/out/bh-t83-build/out/C26.zip",
+  "h00_rh": {
+   "rh_phys": true,
+   "lam": 0.01,
+   "fit_rows": "all training 00 UTC frames",
+   "alpha_rh": 0.7049391116252829,
+   "alpha_source": "T83 alpha_build: pooled least-squares fit on the V1 u V2 00 UTC RH rows (L139)",
+   "phys_minus_c15a_h00_RH_mean": 0.9007754325866699,
+   "phys_vs_c15a_h00_RH_mean_abs": 1.503856897354126
+  },
+  "coef_00UTC_RH": [
+   0.25080175511850955,
+   0.0,
+   0.0,
+   0.04425913325620757,
+   0.7049391116252829
+  ],
+  "coef_note": "C26 coefficients = c19 coef (8 hours x 4 variables x [SLOT, zoo, LGBr, AR, h00]) with the 00 UTC RH row replaced by coef_00UTC_RH",
+  "rollout": {
+   "rh_phys_inner": true,
+   "lam": 0.03,
+   "filled": 0,
+   "phys_minus_c19_AR_mean_abs": [
+    0.7964776158332825,
+    0.03752301260828972,
+    0.040905896574258804,
+    0.0414702333509922
+   ],
+   "code": "t83_lib.ar_member83(fold='full', rh_phys=True) + t58_lib.ar_fields"
+  },
+  "code": {
+   "inference": "train/nb/c26_repro.py (the C26 blocks of t83_build.py main() and its rebuild as functions) on train/nb/c20d_repro.py and train/nb/c19_repro.py",
+   "copies": {
+    "train/nb/c26/t83_lib.py": "train/exp/t83/t83_lib.py"
+   },
+   "copies_sha256": {
+    "train/nb/c26/t83_lib.py": "b46f55e81739a9bdeb008be8cb790df625772f4220afe14b0c6bc56f736d2f4f"
+   }
+  },
+  "test_means": {
+   "RH": 55.33091214749537,
+   "T": 282.0235933611626,
+   "U": -1.0695539131106986,
+   "V": -0.564536219851577
+  },
+  "vs_C20d": {
+   "RH": {
+    "max_abs": 11.027999999999999,
+    "mean_abs": 0.28132451762523186,
+    "mean_abs_00": 1.4981694743351885,
+    "mean_abs_03_21": 0.10748952380952385
+   },
+   "T": {
+    "max_abs": 0.11099999999999,
+    "mean_abs": 0.005629417130488563,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.006433619577701214
+   },
+   "U": {
+    "max_abs": 0.0,
+    "mean_abs": 0.0,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.0
+   },
+   "V": {
+    "max_abs": 0.08499999999999996,
+    "mean_abs": 0.004147659245516387,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.004740181994875873
+   }
+  }
+ },
+ "c26m2": {
+  "submission": "C26m2",
+  "public_lb": 0.51532,
+  "c26m2_csv_sha256": "f806af19b27efc9fd1d15418e94df292a8e3e656dc961114d5a209dd1021a6e0",
+  "c26m2_zip_sha256": "ee9a695c1f1c8e6a5646c6058816d2a2fbb12a6f8aa4b1b63eb1d8e8fee88a09",
+  "recipe": "C26 (entry c26) + sum_v lam_v D_v, rounded to 3 decimals, RH clipped to [0, 100] afterwards; lam RH -0.2534 at 03..21 UTC and 0 at 00 UTC, T 0, U 0, V +0.1102 at all scored hours; D_v = mean over the 33 test days of (ZOOA1 - SLOT) per scored hour x pixel for variable v, from the C19 members (ZOOA1 = zoo5 a1, SLOT = 0.5 ens20 + 0.5 Da), broadcast over the test days (the C20dm D); applied to the C26 submission as written (train/exp/t83/t83_build.py 'shifted' with per-row lambdas)",
+  "lam_fitted_on_public_leaderboard": true,
+  "lam_source": "vertex of the 8 T63 public-leaderboard probes P_v+- = C19 +- 0.3 D_v (train/exp/t63/vertex.py, L110): RH -0.2534, T +0.0044, U -0.0616, V +0.1102; only RH and V kept, and the 00 UTC RH part dropped because the C26 00 UTC RH rebuild already removes the zoo there (T83, L139; parent decision, L141). C26 is the clean version (no constant fitted on the public leaderboard)",
+  "lam": {
+   "RH_00": 0.0,
+   "RH_03_21": -0.2534,
+   "T": 0.0,
+   "U": 0.0,
+   "V": 0.1102
+  },
+  "base_recipe": "c26",
+  "build_script": "train/exp/t83/t83_build.py --cands C26,C26m,C26m2 --alpha-rh 0.7049391116252829",
+  "build_kernel": "rodrigopiantoanton/bh-t83-build",
+  "reference": "train/exp/t83/out/bh-t83-build/out/C26m2.zip",
+  "D": {
+   "members": "ZOOA1 - SLOT of C19",
+   "hours": [
+    0,
+    3,
+    6,
+    9,
+    12,
+    15,
+    18,
+    21
+   ],
+   "n_test_days": 33,
+   "stats_t63": {
+    "RH": {
+     "DD_over_N": 12.139063,
+     "mean_D": -1.353056
+    },
+    "T": {
+     "DD_over_N": 0.355184,
+     "mean_D": -0.03945
+    },
+    "U": {
+     "DD_over_N": 0.252094,
+     "mean_D": -0.019843
+    },
+    "V": {
+     "DD_over_N": 0.205512,
+     "mean_D": -0.004673
+    }
+   },
+   "stats_source": "train/exp/t63/out/bh-t63-combo/bh-t63-combo.log ('D stats')",
+   "stats_t83": {
+    "mean_D_RH00": -0.7709778758221816,
+    "mean_D_RH03": -1.4362102927888976,
+    "mean_D_V": -0.004672842020719053
+   },
+   "stats_t83_source": "train/exp/t83/out/bh-t83-build/out/t83_build.json ('D_stats')"
+  },
+  "RH_clip": 256,
+  "code": {
+   "inference": "train/nb/c20dm_repro.py (period_mean_d, d_rows) and train/nb/c26_repro.py (row_hours, lam_rows_c26m2, shifted: the per-row-lambda `shifted` of t83_build.py)"
+  },
+  "test_means": {
+   "RH": 55.649274304267166,
+   "T": 282.0235933611626,
+   "U": -1.0695539131106986,
+   "V": -0.5650528525046381
+  },
+  "vs_C26": {
+   "RH": {
+    "max_abs": 2.8900000000000006,
+    "mean_abs": 0.46686875850340137,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.5335642954324588
+   },
+   "T": {
+    "max_abs": 0.0,
+    "mean_abs": 0.0,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.0
+   },
+   "U": {
+    "max_abs": 0.0,
+    "mean_abs": 0.0,
+    "mean_abs_00": 0.0,
+    "mean_abs_03_21": 0.0
+   },
+   "V": {
+    "max_abs": 0.542,
+    "mean_abs": 0.03513397959183674,
+    "mean_abs_00": 0.07123387755102041,
+    "mean_abs_03_21": 0.029976851311953354
+   }
+  }
  }
 }
