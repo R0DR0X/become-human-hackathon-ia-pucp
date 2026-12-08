@@ -13,7 +13,7 @@ Branch: `feat/nina-alerta-sms`. Model work continues in `odd/tasks/model-iterati
 
 | ID | Specs | Task | Route | Commit |
 |---|---|---|---|---|
-| N1 | S1 | Remove Telegram everywhere (Worker code, routes, secrets config, tests, web button/tab, engine docs/tests, README/report) | delegated writer (5+ files) | |
+| N1 | S1 | Remove Telegram everywhere (Worker code, routes, secrets config, tests, web button/tab, engine docs/tests, README/report) | delegated writer (5+ files) | 3629748 |
 | N2 | S1,S2 | SMS subscription and sending: POST /api/suscribir (phone +51 9XXXXXXXX, place or lat/lon, explicit consent, timestamp), POST /api/baja, KV `sms:<phone>`; textbee sender behind an interface with a simulated provider when secrets are absent; cron sends ≤ 160-300-char SMS bulletins per subscriber's place/cell; tests | delegated writer | |
 | N3 | S1,S3 | Producer view: "Usar mi ubicación" (Geolocation with reason text) → nearest grid cell, fallback place list with search, out-of-coverage message; one card per hazard with color + icon + word + one action; large text, single column, mobile first; SMS sign-up form | delegated writer | |
 | N4 | S1,S3 | Authority view: Leaflet (vendored in app/web/vendor) + OpenStreetMap tiles with attribution, 3 km hazard grid overlay, hour slider, places, ranking; responsive | delegated writer | |

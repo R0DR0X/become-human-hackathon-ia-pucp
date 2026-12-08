@@ -4,7 +4,8 @@ Un solo Worker de Cloudflare (`nina-alerta`, TypeScript) que:
 
 1. sirve la web estática de `app/web/` como *static assets* (productor en `/`, autoridad en `/autoridad/`);
 2. responde la API del pronóstico en `/api/*` (la web la lee; el motor `app/engine` publica en ella);
-3. con un cron diario a las 11:00 UTC (06:00 en Perú) envía los avisos a los suscriptores.
+3. recibe altas y bajas de avisos por SMS (`/api/suscribir`, `/api/baja`);
+4. con un cron diario a las 11:00 UTC (06:00 en Perú) envía un SMS a cada suscriptor que tenga peligro ese día.
 
 El motor (PyTorch, ~280 MB de pesos) no corre en Workers: corre en la PC siempre encendida y publica su JSON en
 `POST /api/publicar` (ver `app/engine/README.md`, "Publicación en el Worker", y L72 en `odd/tasks/model-iteration.md`).
@@ -15,7 +16,10 @@ worker-configuration.d.ts tipos de Env y del runtime (generado: `npm run types`;
 src/index.ts              entrada: fetch (rutea /api) + scheduled (cron)
 src/api.ts                GET /api/pronostico, /api/boletines, /api/boletin/:lugar · POST /api/publicar
 src/validar.ts            validación del cuerpo de /api/publicar
-src/cron.ts               envío diario
+src/suscripcion.ts        POST /api/suscribir y /api/baja: teléfono, consentimiento, lugar o celda, límites
+src/sms.ts                número peruano, texto GSM-7 ≤ 300, proveedor textbee o simulado
+src/alertas.ts            aviso del día: celda más cercana, peor peligro en 24 h, texto del SMS
+src/cron.ts               envío diario por SMS: frescura, cursor por día, máx. por corrida
 src/store.ts              claves y formato en KV
 src/http.ts · config.ts   respuestas JSON, lectura acotada del cuerpo, comparación en tiempo constante; constantes
 test/                     node --test con KV y fetch falsos (sin red)
@@ -84,10 +88,59 @@ guarde 5 min un 503 y use su respaldo `data/`). Errores: `{"ok": false, "error":
 | `FORECAST` | `boletines` | `{"emitido_local", "textos"}` |
 | `FORECAST` | `meta` | `{generado, generado_utc, emitido_local, lugares: [{id, nombre}], boletines_ids, recibido}` |
 | `FORECAST` | `envio:<YYYY-MM-DD>` | avance del cron de ese día (UTC), expira a los 3 días |
+| `SUBS` | `sms:<+519XXXXXXXX>` | `{telefono, objetivo, nombre, ubicacion, consentimiento: {texto, fecha}, desde, actualizado}`, metadata `{o: objetivo}` |
+| `SUBS` | `smslog:<hora ISO>:<teléfono>` | SMS del proveedor simulado `{telefono, texto, hora}`, expira a los 7 días |
+| `SUBS` | `rl:<ip:… o tel:…>:<hora>` | contador del límite de pedidos, expira en ~1 h |
+
+## Avisos por SMS
+
+**Proveedor: [textbee](https://github.com/textbee/textbee)** (app Android + SIM peruana, API alojada gratis:
+50 SMS/día, 300/mes). Con el secreto `TEXTBEE_API_KEY` el Worker envía
+`POST https://api.textbee.dev/api/v1/gateway/send-sms` con la cabecera `x-api-key` y el cuerpo
+`{"recipients": ["+519XXXXXXXX"], "message": "…"}` (más `deviceId` si existe `TEXTBEE_DEVICE_ID`; si no, textbee
+usa el teléfono por defecto de la cuenta). **Sin el secreto se usa un proveedor simulado**: cada SMS se guarda en
+`SUBS` `smslog:*` y se loguea (`sms_simulado`), así la demo funciona de punta a punta sin gastar SMS. Los dos están
+detrás de la misma interfaz (`EnviadorSms` en `src/sms.ts`); cambiar a otro proveedor es escribir otro `enviar`.
+
+### `POST /api/suscribir`
+
+`{"telefono": "987 654 321", "lugar": "huaraz", "consentimiento": true}` o, en lugar de `lugar`,
+`{"lat": -9.53, "lon": -77.53}` (la ubicación del navegador).
+
+- `consentimiento` tiene que ser exactamente `true` (casilla en la web); se guarda el texto aceptado y la fecha.
+- `telefono`: celular peruano; acepta espacios, guiones, `+51`, `51` o `0051`; se guarda como `+519XXXXXXXX`.
+- `lat`/`lon` → la celda de 3 km más cercana de la grilla (y el lugar con nombre más cercano como referencia).
+  Fuera de la grilla (solo cubre el Callejón de Huaylas y Conchucos) → `422 {"fuera_de_cobertura": true}`.
+- Guarda `sms:<teléfono>` (una suscripción por número; volver a suscribirse cambia el lugar) y manda un SMS de
+  bienvenida. Responde `{ok, telefono (enmascarado), nombre, proveedor, sms_bienvenida}`.
+- Límites: 10 pedidos por IP y 5 por teléfono por hora (`429`), en KV.
+
+### `POST /api/baja`
+
+`{"telefono": "987654321"}` → borra `sms:<teléfono>`. Responde `{"ok": true}` exista o no la suscripción (no
+revela qué números están suscritos). La página `/baja/` de la web llama a este endpoint; cada SMS trae el enlace.
 
 ## Cron diario (11:00 UTC = 06:00 en Perú)
 
-Sin canal de envío por ahora (Telegram se retiró): solo registra `cron_sin_canal` en el log.
+`scheduled` deja el trabajo en `ctx.waitUntil`:
+
+1. lee `meta`; si no hay publicación, o si `pronostico.generado_utc` tiene **30 h o más**, no envía nada (log);
+2. si `envio:<fecha UTC>` ya está completo, no reenvía (los cron son "al menos una vez");
+3. lista `SUBS` `sms:*` (el objetivo sale de la metadata) y, para cada uno, busca el **peor peligro de las
+   próximas 24 h** (helada, incendio, viento, aire seco) en su lugar o en su celda (decodifica las grillas solo si
+   hay suscriptores por ubicación);
+4. **solo si hay al menos nivel 1 (moderado)** manda un SMS de ≤ 300 caracteres (2 segmentos GSM-7, sin tildes):
+   `Nina Alerta: HELADA ALTO (nivel 2 de 3) en Huaraz desde lun 8, 02:00. Cubre o riega tus cultivos en la tarde y
+   guarda a las crias. BAJA en nina-alerta.rodrigopianto2005.workers.dev/baja`. **Sin peligro no se manda nada**
+   (decisión: no gastar el cupo gratis de textbee y no acostumbrar a la gente a ignorar los SMS); se cuenta como
+   `omitidos`;
+5. como mucho `MAX_ENVIOS_POR_CORRIDA` (var, 40) suscriptores por corrida, por el límite de 50 subrequests del plan
+   gratis. El cursor queda en `envio:<fecha>`: si hay más suscriptores, agregar corridas el mismo día, p. ej.
+   `"crons": ["0 11 * * *", "15 11 * * *"]`, y cada corrida sigue donde quedó;
+6. log final `cron_resumen` con `proveedor`, `enviados`, `fallidos`, `omitidos` y si quedan pendientes.
+
+Probar en local: `npx wrangler dev --test-scheduled` y `curl "http://127.0.0.1:8787/__scheduled?cron=0+11+*+*+*"`
+(sin `TEXTBEE_API_KEY` los SMS quedan en `smslog:*`).
 
 ## Assets
 
@@ -119,6 +172,8 @@ Desde `cloudflare/`, con `npm install` hecho:
    ```
    openssl rand -hex 32            # generar PUBLISH_TOKEN
    npx wrangler secret put PUBLISH_TOKEN
+   npx wrangler secret put TEXTBEE_API_KEY     # opcional: sin él los SMS se simulan
+   npx wrangler secret put TEXTBEE_DEVICE_ID   # opcional: el id del celular en el panel de textbee
    npx wrangler secret list
    ```
 4. **Deploy**: `npm run check` y luego `npx wrangler deploy`. Anotar la URL
@@ -143,6 +198,7 @@ Valores de la referencia de Cloudflare incluida en `.skills/` (no consultados en
 | KV lecturas | 100 000 / día | 1–3 por pedido a la API |
 | KV escrituras | 1 000 / día (1 por segundo por clave) | 3 por publicación (4/día), 1 por suscripción o cambio, 1 por corrida del cron |
 | KV borrados / listados | 1 000 / día cada uno | bajas / ~1 listado por corrida |
+| SMS (textbee gratis) | 50 / día, 300 / mes | 1 por suscriptor con peligro + 1 de bienvenida |
 | KV tamaño de valor | 25 MiB | el Worker corta en 5 MB |
 | KV consistencia | eventual, hasta ~60 s entre regiones | una publicación nueva puede tardar ~1 min en verse en todas partes |
 | Assets | 20 000 archivos, 25 MiB por archivo | 29 archivos |

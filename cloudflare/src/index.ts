@@ -4,7 +4,7 @@ import { manejarApi } from "./api.ts";
 import { enviarBoletinesDiarios } from "./cron.ts";
 import { error, logError } from "./http.ts";
 
-export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+import type { Fetch } from "./sms.ts";
 
 export interface Deps {
   fetch: Fetch;

@@ -31,10 +31,14 @@
   "vars": {
     // Mensajes por corrida del cron (plan gratis: 50 subrequests por invocación).
     // Si hay más suscriptores, el cron sigue donde quedó en la próxima corrida del mismo día (README.md).
-    "MAX_ENVIOS_POR_CORRIDA": "40"
+    "MAX_ENVIOS_POR_CORRIDA": "40",
+    // Base de la URL de baja que va en cada SMS.
+    "URL_PUBLICA": "https://nina-alerta.rodrigopianto2005.workers.dev"
   },
 
   // Secretos: se cargan con `npx wrangler secret put <NOMBRE>`; nunca en este archivo ni en el código.
+  // Opcionales (no van en "required"): TEXTBEE_API_KEY y TEXTBEE_DEVICE_ID. Sin ellos los SMS se simulan
+  // (se guardan en SUBS `smslog:*`); con ellos se envían por textbee (README.md, "Avisos por SMS").
   "secrets": {
     "required": ["PUBLISH_TOKEN"]
   },

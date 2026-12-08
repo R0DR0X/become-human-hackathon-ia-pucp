@@ -1,2 +1,5 @@
 # Copiar a .dev.vars (ignorado por git) para `npx wrangler dev` en local. Valores de prueba, nunca los reales.
 PUBLISH_TOKEN=token-local-de-prueba
+# Opcional: sin TEXTBEE_API_KEY los SMS se simulan (SUBS smslog:*).
+# TEXTBEE_API_KEY=
+# TEXTBEE_DEVICE_ID=

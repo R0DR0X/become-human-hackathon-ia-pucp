@@ -1,6 +1,8 @@
 // API de mismo origen para la web (app/web) y el motor (app/engine/publicar.py). Ver README.md, "API".
 import { CACHE_LECTURA, ID_LUGAR_RE, MAX_PUBLICAR_BYTES } from "./config.ts";
 import { CuerpoDemasiadoGrande, decodificarUtf8, error, igualSeguro, json, jsonCrudo, leerCuerpo, log, metodoNoPermitido } from "./http.ts";
+import { darDeBaja, suscribir } from "./suscripcion.ts";
+import type { Fetch } from "./sms.ts";
 import { guardarPublicacion, leerBoletines, leerBoletinesTexto, leerPronosticoStream } from "./store.ts";
 import { validarPublicacion } from "./validar.ts";
 
@@ -8,6 +10,7 @@ const SIN_PRONOSTICO = "Todavía no hay un pronóstico publicado: el motor (app/
 
 export interface DepsApi {
   ahora: () => number;
+  fetch: Fetch;
 }
 
 export async function manejarApi(request: Request, env: Env, url: URL, deps: DepsApi): Promise<Response> {
@@ -21,6 +24,12 @@ export async function manejarApi(request: Request, env: Env, url: URL, deps: Dep
 
   if (ruta === "/api/publicar") {
     return request.method === "POST" ? publicar(request, env, deps) : metodoNoPermitido("POST");
+  }
+  if (ruta === "/api/suscribir") {
+    return request.method === "POST" ? suscribir(request, env, deps) : metodoNoPermitido("POST");
+  }
+  if (ruta === "/api/baja") {
+    return request.method === "POST" ? darDeBaja(request, env, deps) : metodoNoPermitido("POST");
   }
   if (ruta === "/api/pronostico") {
     if (!lectura) return metodoNoPermitido("GET, HEAD");
