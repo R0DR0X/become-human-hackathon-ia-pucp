@@ -6,12 +6,12 @@ import { NIVELES, PELIGROS, PELIGRO_META } from "./niveles.js";
 import { ranking, resumenFranja, kmh, miles, temp, humedad } from "./resumen.js";
 import { etiquetaHora, emitidoLocal } from "./tiempo.js";
 import { el, etiquetaNivel, franja, ejeDias, avisoDatos } from "./ui.js";
-import { dibujarMapa } from "./mapa.js";
+import { crearMapa } from "./mapa.js";
 
 const $ = (id) => document.getElementById(id);
 const TITULOS = { helada: "Peligro de helada", incendio: "Peligro de incendio", viento: "Peligro de viento fuerte", aire_seco: "Peligro de aire muy seco" };
 const RUMBOS = ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"];
-const estado = { pron: null, origen: null, grillas: {}, elevacion: null, peligro: "helada", h: 0, sel: null, mapa: null };
+const estado = { pron: null, origen: null, grillas: {}, peligro: "helada", h: 0, sel: null, mapa: null };
 
 const leer = () => { try { return localStorage.getItem(CONFIG.claveLugar); } catch { return null; } };
 const guardar = (id) => { try { localStorage.setItem(CONFIG.claveLugar, id); } catch { /* sin memoria */ } };
@@ -44,14 +44,25 @@ function construirCapas() {
   fs.disabled = false;
 }
 
+/** Contenido del popup de un lugar: peor nivel en 72 h del peligro elegido, a qué hora, y nivel a la hora elegida. */
+function popupLugar(l) {
+  const H = estado.pron.horas_local;
+  const n = l.horario.niveles[estado.peligro];
+  const pico = Math.max(...n);
+  const meta = PELIGRO_META[estado.peligro];
+  return el("div", { class: "popup" },
+    el("b", {}, `${l.nombre} · ${miles(l.elevacion_m)} m`),
+    el("p", {}, `${meta.nombre}, peor en 72 h: `, etiquetaNivel(pico), pico > 0 ? ` (${etiquetaHora(H[n.indexOf(pico)])})` : ""),
+    el("p", {}, `A la hora elegida: `, etiquetaNivel(n[estado.h])),
+    pico > 0 ? el("p", { class: "act" }, `Acción: ${meta.autoridad[pico]}`) : null,
+    el("a", { href: `/?lugar=${encodeURIComponent(l.id)}` }, "Ver como productor"));
+}
+
 function pintarMapa() {
-  const caja = $("mapa-caja");
-  const cs = getComputedStyle(caja);
-  const ancho = caja.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
-  const alto = caja.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4;
   const g = estado.grillas[estado.peligro] || null;
-  estado.mapa = dibujarMapa($("mapa"), { niveles: g, h: estado.h, elevacion: estado.elevacion,
-    lugares: estado.pron.lugares, seleccionado: estado.sel, ancho, alto });
+  if (estado.mapa) {
+    estado.mapa.pintar({ niveles: g, peligro: estado.peligro, h: estado.h, seleccionado: estado.sel, popup: popupLugar });
+  }
   const cuando = etiquetaHora(estado.pron.horas_local[estado.h]);
   let texto = `${TITULOS[estado.peligro]}, ${cuando}.`;
   if (g) {
@@ -60,7 +71,7 @@ function pintarMapa() {
     for (let k = 0; k < n; k++) { const v = g.datos[base + k]; if (v >= 1) con++; if (v >= 2) alto2++; }
     texto += ` ${Math.round((100 * con) / n)} % de las celdas de 3 km con aviso y ${Math.round((100 * alto2) / n)} % en alto o extremo.`;
   }
-  $("mapa").setAttribute("aria-label", `${texto} La tabla de lugares tiene el detalle en texto.`);
+  $("mapa-sub").textContent = texto;
 }
 
 function pintarTabla() {
@@ -117,7 +128,10 @@ function elegir(id, enfocar) {
   estado.sel = id;
   guardar(id);
   render();
-  if (enfocar) document.querySelector(`.nombre[data-id="${id}"]`)?.focus();
+  if (enfocar) {
+    document.querySelector(`.nombre[data-id="${id}"]`)?.focus();
+    estado.mapa?.abrir(id);
+  }
 }
 
 function pintarBoletin(b) {
@@ -152,7 +166,6 @@ async function decodificarGrillas() {
   }
   const pares = await Promise.all(PELIGROS.map(async (p) => [p, await decodificarArreglo(estado.pron.peligros[p].niveles_grilla)]));
   estado.grillas = Object.fromEntries(pares);
-  estado.elevacion = await decodificarArreglo(estado.pron.grilla.elevacion_m);
 }
 
 async function iniciar() {
@@ -197,13 +210,13 @@ async function iniciar() {
   rango.disabled = false;
   rango.addEventListener("input", () => { estado.h = Number(rango.value); render(); });
   $("tdias").replaceChildren(ejeDias(pron.horas_local));
-  $("mapa").addEventListener("click", (ev) => {
-    const b = ev.currentTarget.getBoundingClientRect();
-    const id = estado.mapa && estado.mapa.lugarEn(ev.clientX - b.left, ev.clientY - b.top);
-    if (id) elegir(id, false);
-  });
-  let espera = 0;
-  new ResizeObserver(() => { cancelAnimationFrame(espera); espera = requestAnimationFrame(pintarMapa); }).observe($("mapa-caja"));
+  try {
+    estado.mapa = crearMapa($("mapa"), { grilla: pron.grilla, lugares: pron.lugares, alElegir: (id) => elegir(id, false) });
+    new ResizeObserver(() => estado.mapa.invalidar()).observe($("mapa-caja"));
+  } catch (e) {
+    $("sin-mapa").hidden = false;
+    $("sin-mapa").textContent = `${e.message} La tabla de lugares tiene la misma información.`;
+  }
   render();
   pintarBoletin(await boletines);
 }

@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nina Alerta · Autoridades</title>
-<meta name="description" content="Mapa de peligros a 3 km para las próximas 72 horas en Áncash: helada, incendio, viento y aire seco, con ranking de lugares y boletín del día.">
+<meta name="description" content="Mapa de peligros a 3 km sobre OpenStreetMap para las próximas 72 horas en Áncash: helada, incendio, viento y aire seco, con ranking de lugares y boletín del día.">
 <meta name="theme-color" content="#fbf4e2">
 <link rel="icon" href="/img/icono.png" type="image/png">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/autoridad.css">
+<script src="/vendor/leaflet/leaflet.js"></script>
 <script type="module" src="/js/autoridad.js"></script>
 </head>
 <body>
@@ -36,13 +38,13 @@
       <li><span class="sw l2"></span>2 Alto · prepararse</li>
       <li><span class="sw l3"></span>3 Extremo · actuar ya</li>
     </ul>
-    <p class="note">Lluvia y huaicos no los pronostica este modelo: sigue los avisos de SENAMHI. Trazo inspirado en la pintura Moche; dibujo original.</p>
+    <p class="note">Toca un punto del mapa para ver el lugar. La grilla cubre el Callejón de Huaylas y Conchucos (línea punteada). Lluvia y huaicos no los pronostica este modelo: sigue los avisos de SENAMHI.</p>
   </section>
 
   <section class="mapwrap" aria-labelledby="mapa-t">
-    <div class="maphead"><h2 id="mapa-t" tabindex="-1">Mapa de peligros</h2><p id="mapa-sub">celdas de 3 km a la hora elegida</p></div>
+    <div class="maphead"><h2 id="mapa-t" tabindex="-1">Mapa de peligros</h2><p id="mapa-sub" aria-live="polite">celdas de 3 km a la hora elegida</p></div>
     <div class="map" id="mapa-caja">
-      <canvas id="mapa" role="img" aria-label="Mapa: cargando">El mapa necesita un navegador con canvas. La tabla de lugares tiene la misma información en texto.</canvas>
+      <div id="mapa" aria-label="Mapa de peligros sobre OpenStreetMap; la tabla de lugares tiene la misma información en texto"></div>
       <p class="sin-mapa" id="sin-mapa" role="status" hidden></p>
     </div>
     <div class="timebar">

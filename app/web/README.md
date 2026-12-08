@@ -1,13 +1,15 @@
 # app/web · web de Nina Alerta
 
-Sitio estático sin paso de build (HTML + CSS + módulos ES, fuentes del sistema, sin URLs externas). Lo sirve el
+Sitio estático sin paso de build (HTML + CSS + módulos ES, fuentes del sistema). La única dependencia externa son
+las teselas del mapa de autoridad (OpenStreetMap y, opcional, OpenTopoMap), con su atribución visible. Lo sirve el
 Worker de Cloudflare como *static assets*; el Worker además responde la API. Diseño: `docs/design-spec/`
 (01 = productor, artboard elegido; 03 = autoridad).
 
 ```
 index.html             vista del productor (móvil primero, una columna)     → js/productor.js + js/ubicacion.js
 baja/index.html        dejar de recibir SMS (/baja/, enlace de cada SMS)   → js/baja.js
-autoridad/index.html   vista de autoridad (/autoridad/, escritorio 1440 px) → js/autoridad.js + js/mapa.js
+autoridad/index.html   vista de autoridad (/autoridad/, escritorio y móvil) → js/autoridad.js + js/mapa.js (Leaflet)
+vendor/leaflet/        Leaflet 1.9.4 (dist de npm, licencia BSD-2 en vendor/leaflet/LICENSE)
 css/base.css           tokens del diseño, niveles, franjas, botones, foco
 css/productor.css · css/autoridad.css
 js/config.js           rutas de la API y del respaldo
@@ -32,8 +34,9 @@ tests/                 node --test app/web/tests/*.test.js
 3. El productor usa `lugares[]` (lugar elegido de la lista) o, con "Usar mi ubicación", decodifica las 4
    `niveles_grilla` y lee la celda de 3 km de su posición (fila/columna más cercana en `grilla.lat`/`grilla.lon`;
    fuera de la grilla → mensaje "fuera de cobertura" y la lista). La autoridad decodifica en el navegador
-   `peligros.<id>.niveles_grilla` (72 × 70 × 35, uint8) y `grilla.elevacion_m` (int16, curvas de 4 000 y 5 000 m).
-   Fila 0 = sur (se dibuja abajo), columna 0 = oeste. Sin `DecompressionStream` el mapa muestra un aviso y la
+   `peligros.<id>.niveles_grilla` (72 × 70 × 35, uint8) y la pinta como una imagen de 35 × 70 píxeles
+   (`L.imageOverlay`, sin suavizado) sobre OpenStreetMap; el selector de peligro y el deslizador de hora solo
+   vuelven a pintar esa imagen. Fila 0 = sur (se dibuja abajo), columna 0 = oeste. Sin `DecompressionStream` el mapa muestra un aviso y la
    tabla de lugares (equivalente accesible del mapa) sigue funcionando.
 4. Lugar elegido: `?lugar=<id>` > ubicación guardada (`localStorage["nina-alerta:ubicacion"]`) >
    `localStorage["nina-alerta:lugar"]`; sin nada, la página pregunta "¿Dónde estás?".

@@ -43,8 +43,18 @@ legend { padding: 0; }
 .maphead h2 { font: 600 22px/1.2 var(--serif); margin: 0; }
 .maphead h2:focus { outline: none; }
 .maphead p { margin: 0; color: var(--muted); }
-.map { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 6px 20px; }
-.map canvas { display: block; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); cursor: crosshair; }
+.map { position: relative; flex: 1; min-height: 460px; padding: 6px 20px; }
+#mapa { position: absolute; inset: 6px 20px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--cream); z-index: 0; }
+.capa-peligro { image-rendering: pixelated; image-rendering: crisp-edges; }
+.leaflet-container { font: 14px/1.4 var(--font); }
+.leyenda-mapa { background: rgba(251, 244, 226, .95); padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--line); display: grid; gap: 3px; font-size: 13px; color: var(--ink); }
+.leyenda-mapa span { display: flex; align-items: center; gap: 6px; }
+.leyenda-mapa i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }
+.leyenda-mapa i.l0 { background: transparent; }
+.etq-lugar { font-weight: 700; }
+.popup b { font-size: 15px; }
+.popup p { margin: 6px 0; }
+.popup .act { color: var(--muted); }
 .sin-mapa { position: absolute; inset: 20px; display: grid; place-items: center; text-align: center; margin: 0; padding: 20px; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 6px; background: var(--paper); }
 .timebar { padding: 8px 20px 14px; border-top: 1.5px solid var(--line); }
 .tlabel { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -109,6 +119,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .capa { margin: 0; }
   .capa small, .capa .pico { display: none; }
   .legend { display: flex; flex-wrap: wrap; gap: 0 14px; }
-  .map { height: min(88vh, 780px); padding: 6px 10px; }
+  .map { height: min(70vh, 620px); min-height: 380px; padding: 0; }
+  #mapa { inset: 0; border-radius: 0; border-left: 0; border-right: 0; }
   .lateral { display: block; }
 }
