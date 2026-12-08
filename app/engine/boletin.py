@@ -1,4 +1,4 @@
-"""Boletín diario en español, corto y llano, listo para un bot de Telegram o WhatsApp (texto plano)."""
+"""Boletín diario en español, corto y llano, listo para la web y los avisos (texto plano)."""
 import math
 from datetime import datetime
 

@@ -1,4 +1,4 @@
-// Vista del productor: un lugar, el peor aviso, la ventana de quema, franjas de 72 h y el bot de Telegram.
+// Vista del productor: un lugar, el peor aviso, la ventana de quema y franjas de 72 h.
 // Solo usa lugares[] del JSON: no necesita descomprimir grillas.
 import { CONFIG } from "./config.js";
 import { cargarPronostico } from "./datos.js";
@@ -71,17 +71,6 @@ function pintarFranjas(lugar) {
   cont.after(leyenda());
 }
 
-function pintarBot(lugar) {
-  const url = CONFIG.telegramBotUrl;
-  if (url) {
-    $("bot").replaceChildren(el("a", { class: "btn", href: `${url}?start=${encodeURIComponent(lugar.id)}` }, "Avisarme por Telegram"));
-    $("bot-nota").textContent = `Cada mañana te llega el boletín de ${lugar.nombre}. Puedes salirte cuando quieras.`;
-  } else {
-    $("bot").replaceChildren(el("button", { class: "btn", type: "button", "aria-disabled": "true", "aria-describedby": "bot-nota" }, "Avisarme por Telegram"));
-    $("bot-nota").textContent = "El bot de Telegram estará listo pronto; mientras tanto, revisa esta página cada mañana.";
-  }
-}
-
 function pintarLista() {
   const lista = $("lista-lugares");
   lista.replaceChildren(...estado.pron.lugares.map((l) => {
@@ -102,7 +91,6 @@ function render() {
   pintarAlerta(lugar, titular(peorAviso(lugar), lugar, hoy, pron.horas_local));
   pintarQuema(lugar, hoy);
   pintarFranjas(lugar);
-  pintarBot(lugar);
   const aviso = avisoDatos(estado.origen, pron.generado_utc);
   $("aviso-datos").hidden = !aviso;
   $("aviso-datos").textContent = aviso || "";

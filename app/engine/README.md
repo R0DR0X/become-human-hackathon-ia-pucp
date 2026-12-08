@@ -46,7 +46,7 @@ El GFS en vivo es solo para el producto; el modelo se entrenó solo con la data 
 | Archivo | Contenido |
 |---|---|
 | `pronostico.json` | JSON para la web (esquema abajo), ~85–135 KB sin `--campos` |
-| `boletines/<lugar>.txt` | Boletín del productor por lugar, texto plano, ~500–1 000 caracteres (el test exige < 4 096, límite de Telegram) |
+| `boletines/<lugar>.txt` | Boletín del productor por lugar, texto plano, ~500–1 000 caracteres (el test exige < 4 096) |
 | `boletines/autoridades.txt` | Boletín para municipalidades y defensa civil |
 | `boletines.json` | `{"emitido_local", "textos": {id: texto}}`, para el bot |
 | `corrida.json` | Tiempos, memoria pico, miembros usados y fuente del GFS |

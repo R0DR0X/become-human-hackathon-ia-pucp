@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker de Nina Alerta: web estática (app/web), API del pronóstico y bot de Telegram",
+  "description": "Cloudflare Worker de Nina Alerta: web estática (app/web), API del pronóstico y avisos",
   "scripts": {
     "test": "node --import ./test/registrar.mjs --test test/*.test.mjs",
     "types": "wrangler types",

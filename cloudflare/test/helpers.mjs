@@ -1,4 +1,4 @@
-// Dobles de prueba: KV en memoria, fetch de Telegram falso, ExecutionContext y el cuerpo de publicación armado
+// Dobles de prueba: KV en memoria, fetch falso, ExecutionContext y el cuerpo de publicación armado
 // con las muestras reales de app/web/data (las mismas que publica app/engine/publicar.py).
 import { readFileSync } from "node:fs";
 import { crearWorker } from "../src/index.ts";
@@ -10,7 +10,6 @@ export const GENERADO = "2026-11-28T23:15:04Z";
 export const AHORA = Date.parse(GENERADO);
 
 export const TOKEN_PUBLICAR = "token-publicar-de-prueba";
-export const SECRETO_WEBHOOK = "secreto-webhook-de-prueba";
 export const BASE = "https://nina-alerta.example.workers.dev";
 
 export function cuerpoPublicacion(extra = {}) {
@@ -63,8 +62,6 @@ export function crearEnv(extra = {}) {
     SUBS: new KVFalso(),
     FORECAST: new KVFalso(),
     PUBLISH_TOKEN: TOKEN_PUBLICAR,
-    TELEGRAM_BOT_TOKEN: "123456:token-bot-de-prueba",
-    TELEGRAM_WEBHOOK_SECRET: SECRETO_WEBHOOK,
     MAX_ENVIOS_POR_CORRIDA: "40",
     ...extra,
   };
@@ -84,15 +81,13 @@ export function crearCtx() {
 }
 
 /**
- * fetch falso de la Bot API: guarda cada llamada {metodo, payload, token} y responde con `responder(llamada, n)`,
- * que devuelve {status, body} (por defecto 200 {"ok": true}). Cualquier URL que no sea de Telegram falla el test.
+ * fetch falso: guarda cada llamada {url, headers, payload} y responde con `responder(llamada, n)`, que devuelve
+ * {status, body} (por defecto 200 {"success": true}).
  */
-export function crearFetchTelegram(responder = () => ({ status: 200, body: { ok: true, result: {} } })) {
+export function crearFetchFalso(responder = () => ({ status: 200, body: { data: { success: true } } })) {
   const llamadas = [];
-  const fetchFalso = async (url, init) => {
-    const m = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
-    if (!m) throw new Error(`fetch inesperado a ${url}`);
-    const llamada = { token: m[1], metodo: m[2], payload: JSON.parse(init.body) };
+  const fetchFalso = async (url, init = {}) => {
+    const llamada = { url, headers: init.headers ?? {}, payload: init.body ? JSON.parse(init.body) : null };
     llamadas.push(llamada);
     const r = responder(llamada, llamadas.length);
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
@@ -102,16 +97,16 @@ export function crearFetchTelegram(responder = () => ({ status: 200, body: { ok:
 
 /** Worker con reloj fijo, fetch falso y pausas registradas (sin esperar de verdad). */
 export function crearPrueba({ env = crearEnv(), responder, ahora = AHORA } = {}) {
-  const tg = crearFetchTelegram(responder);
+  const red = crearFetchFalso(responder);
   const pausas = [];
-  const worker = crearWorker({ fetch: tg.fetch, ahora: () => ahora, dormir: async (ms) => void pausas.push(ms) });
+  const worker = crearWorker({ fetch: red.fetch, ahora: () => ahora, dormir: async (ms) => void pausas.push(ms) });
   const pedir = async (ruta, init = {}) => {
     const ctx = crearCtx();
     const r = await worker.fetch(new Request(BASE + ruta, init), env, ctx);
     await ctx.terminar();
     return r;
   };
-  return { worker, env, tg, pausas, pedir };
+  return { worker, env, red, pausas, pedir };
 }
 
 export function publicarInit(cuerpo, token = TOKEN_PUBLICAR, headers = {}) {
@@ -130,24 +125,4 @@ export function publicarInit(cuerpo, token = TOKEN_PUBLICAR, headers = {}) {
 export async function publicarMuestra(prueba) {
   const r = await prueba.pedir("/api/publicar", publicarInit(cuerpoPublicacion()));
   if (r.status !== 200) throw new Error(`publicar falló: ${r.status} ${await r.text()}`);
-}
-
-let siguienteUpdate = 1;
-export function mensajeTexto(texto, chatId = 42, tipo = "private") {
-  return { update_id: siguienteUpdate++, message: { message_id: 1, date: 0, chat: { id: chatId, type: tipo }, text: texto } };
-}
-
-export function botonPulsado(data, chatId = 42) {
-  return {
-    update_id: siguienteUpdate++,
-    callback_query: { id: `cb${siguienteUpdate}`, data, from: { id: chatId }, message: { message_id: 7, chat: { id: chatId, type: "private" } } },
-  };
-}
-
-export function webhookInit(update, secreto = SECRETO_WEBHOOK) {
-  return {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(secreto === null ? {} : { "X-Telegram-Bot-Api-Secret-Token": secreto }) },
-    body: JSON.stringify(update),
-  };
 }

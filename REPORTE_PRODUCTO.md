@@ -1,7 +1,7 @@
 # Reporte del producto · BECOME HUMAN
 
 **Integrantes:** pendiente de confirmar por el equipo
-**Producto:** Nina Alerta, web responsive y bot de WhatsApp/Telegram (en construcción; el link se agrega al publicarla)
+**Producto:** Nina Alerta, web responsive con avisos por SMS: https://nina-alerta.rodrigopianto2005.workers.dev
 **Video pitch:** pendiente
 
 ---
@@ -59,7 +59,7 @@ El contexto lo hace urgente. En Áncash hubo 224 incendios forestales hasta el 2
 
 **No mostramos números sueltos, sino niveles con acción.** Inspirados en el sistema australiano AFDRS, usamos cuatro niveles: sin aviso, Moderado (estar atento), Alto (prepararse) y Extremo (actuar ya).
 
-**El aviso llega por el canal que ya usan.** Es un mensaje de WhatsApp o Telegram a las 06:00, y otro solo si el nivel sube. No hay que abrir ninguna app.
+**El aviso llega por el canal que ya usan.** Es un SMS a las 06:00 cuando hay peligro. No hay que abrir ninguna app.
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 

@@ -1,4 +1,4 @@
-// Worker de Nina Alerta: web estática (app/web) + API del pronóstico + bot de Telegram (ver README.md).
+// Worker de Nina Alerta: web estática (app/web) + API del pronóstico + avisos por SMS (ver README.md).
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "nina-alerta",
@@ -10,12 +10,12 @@
   // Web estática servida tal cual desde app/web (no se edita desde aquí).
   // - html_handling por defecto (auto-trailing-slash): /autoridad → 301 a /autoridad/.
   // - not_found_handling por defecto ("none"): sin modo single-page-application.
-  // - Solo /api/* y /telegram/* pasan primero por el Worker; el resto se sirve directo de los assets.
+  // - Solo /api/* pasa primero por el Worker; el resto se sirve directo de los assets.
   // - Wrangler no tiene opción de config para excluir archivos: hace falta app/web/.assetsignore con
   //   `tests/` y `README.md` (ver README.md, "Assets").
   "assets": {
     "directory": "../app/web",
-    "run_worker_first": ["/api/*", "/telegram/*"]
+    "run_worker_first": ["/api/*"]
   },
 
   // IDs de relleno: reemplazar por los que imprime `npx wrangler kv namespace create <NOMBRE>` (README.md).
@@ -29,16 +29,14 @@
 
   // Variables no secretas.
   "vars": {
-    // Mensajes de Telegram por corrida del cron (plan gratis: 50 subrequests por invocación).
+    // Mensajes por corrida del cron (plan gratis: 50 subrequests por invocación).
     // Si hay más suscriptores, el cron sigue donde quedó en la próxima corrida del mismo día (README.md).
     "MAX_ENVIOS_POR_CORRIDA": "40"
   },
 
   // Secretos: se cargan con `npx wrangler secret put <NOMBRE>`; nunca en este archivo ni en el código.
   "secrets": {
-    // TELEGRAM_BOT_TOKEN is added later with `wrangler secret put` once the bot exists (@BotFather);
-    // until then the webhook is not registered and the cron logs "cron_sin_token" and sends nothing.
-    "required": ["PUBLISH_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
+    "required": ["PUBLISH_TOKEN"]
   },
 
   "observability": {

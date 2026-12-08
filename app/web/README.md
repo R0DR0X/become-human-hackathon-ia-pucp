@@ -9,7 +9,7 @@ index.html             vista del productor (móvil primero, 390 px)          →
 autoridad/index.html   vista de autoridad (/autoridad/, escritorio 1440 px) → js/autoridad.js + js/mapa.js
 css/base.css           tokens del diseño, niveles, franjas, botones, foco
 css/productor.css · css/autoridad.css
-js/config.js           rutas de la API y del respaldo, enlace del bot de Telegram (vacío = "pronto")
+js/config.js           rutas de la API y del respaldo
 js/datos.js            carga con respaldo + decodificación zlib+base64 (DecompressionStream "deflate")
 js/niveles.js          niveles 0–3 (colores, nombres), peligros y acciones (= app/engine/config.py)
 js/resumen.js          lógica pura: peor aviso, titulares, ventana de quema, resumen de franjas, ranking
@@ -32,11 +32,6 @@ tests/                 node --test app/web/tests/*.test.js
    Fila 0 = sur (se dibuja abajo), columna 0 = oeste. Sin `DecompressionStream` el mapa muestra un aviso y la
    tabla de lugares (equivalente accesible del mapa) sigue funcionando.
 4. Lugar elegido: `?lugar=<id>` > `localStorage["nina-alerta:lugar"]` > Huaraz. Lo comparten las dos vistas.
-
-## Bot de Telegram
-
-`js/config.js` → `telegramBotUrl` (enlace `t.me/<bot>`). Vacío: el botón queda deshabilitado con la nota "estará
-listo pronto". Con enlace, abre `<url>?start=<id del lugar>`, para que el bot sepa qué lugar suscribir.
 
 ## Probar en local
 

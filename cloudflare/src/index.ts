@@ -1,10 +1,10 @@
 // Worker de Nina Alerta (ver README.md). Los assets de app/web se sirven directo; este código solo corre para
-// /api/* y /telegram/* (run_worker_first) y para rutas que no son un asset.
+// /api/* (run_worker_first) y para rutas que no son un asset.
 import { manejarApi } from "./api.ts";
-import { manejarWebhook } from "./bot.ts";
 import { enviarBoletinesDiarios } from "./cron.ts";
 import { error, logError } from "./http.ts";
-import type { Fetch } from "./telegram.ts";
+
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface Deps {
   fetch: Fetch;
@@ -26,8 +26,6 @@ export function crearWorker(opciones: Partial<Deps> = {}) {
       const url = new URL(request.url);
       try {
         if (url.pathname.startsWith("/api/") || url.pathname === "/api") return await manejarApi(request, env, url, deps);
-        if (url.pathname === "/telegram/webhook") return await manejarWebhook(request, env, ctx, deps);
-        if (url.pathname.startsWith("/telegram/")) return error(404, "Ruta desconocida");
         return new Response("No encontrado", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
       } catch (e) {
         logError("error_no_manejado", e, { metodo: request.method, ruta: url.pathname });

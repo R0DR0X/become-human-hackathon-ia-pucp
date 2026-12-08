@@ -65,7 +65,7 @@ def test_offline_de_punta_a_punta():
     assert doc["modelo"]["ridge"] == "GLtau30" and doc["modelo"]["pesos"] == {"unet": 0.60, "gltau30": 0.40}
     assert len(doc["lugares"]) == len(K.LUGARES) and set(txt) == {f"{p[0]}.txt" for p in K.LUGARES} | {"autoridades.txt"}
     for k, s in bol["textos"].items():
-        assert 100 < len(s) < 4096, (k, len(s))                                  # Telegram's message limit
+        assert 100 < len(s) < 4096, (k, len(s))                                  # bounded plain-text bulletin
         assert s.startswith("Nina Alerta · ") and "No pronostica lluvia" in s
     # the levels in the JSON are those of the decoded fields (thresholds applied to the model output)
     from app.engine import hazards as Hz
