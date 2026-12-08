@@ -84,10 +84,20 @@ export function crearCtx() {
  * fetch falso: guarda cada llamada {url, headers, payload} y responde con `responder(llamada, n)`, que devuelve
  * {status, body} (por defecto 200 {"success": true}).
  */
+/** Cuerpo JSON → objeto; form-urlencoded (Twilio) → objeto plano de campos; sin cuerpo → null. */
+function leerCuerpo(body) {
+  if (!body) return null;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return Object.fromEntries(new URLSearchParams(body));
+  }
+}
+
 export function crearFetchFalso(responder = () => ({ status: 200, body: { data: { success: true } } })) {
   const llamadas = [];
   const fetchFalso = async (url, init = {}) => {
-    const llamada = { url, headers: init.headers ?? {}, payload: init.body ? JSON.parse(init.body) : null };
+    const llamada = { url, headers: init.headers ?? {}, cuerpo: init.body ?? null, payload: leerCuerpo(init.body) };
     llamadas.push(llamada);
     const r = responder(llamada, llamadas.length);
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });

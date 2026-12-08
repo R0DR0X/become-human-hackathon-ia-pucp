@@ -22,6 +22,13 @@ export const CACHE_NINGUNO = "no-store";
 // ---------------------------------------------------------------- SMS
 /** textbee (https://github.com/textbee/textbee): envío por la API alojada, con el celular Android como pasarela. */
 export const TEXTBEE_URL = "https://api.textbee.dev/api/v1/gateway/send-sms";
+/** Twilio: https://www.twilio.com/docs/messaging/api/message-resource#create-a-message-resource ({SID} se reemplaza). */
+export const TWILIO_URL = "https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json";
+/**
+ * SMSGate / SMS Gateway for Android (https://github.com/capcom6/android-sms-gateway), nube oficial gratuita.
+ * Base: https://docs.sms-gate.app/integration/api/ · envío POST {base}/messages: https://docs.sms-gate.app/features/sending-messages/
+ */
+export const SMSGATE_URL_DEFECTO = "https://api.sms-gate.app/3rdparty/v1";
 /** Largo máximo del SMS: 2 segmentos GSM-7 (153 + 153 = 306), con margen. */
 export const SMS_MAX_CHARS = 300;
 /** Horas que mira el aviso del día desde la corrida del cron (06:00 → hoy, esta noche y la madrugada). */

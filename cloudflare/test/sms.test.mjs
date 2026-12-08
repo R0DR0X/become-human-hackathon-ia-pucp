@@ -344,3 +344,87 @@ describe("cron diario 11:00 UTC (SMS)", () => {
     assert.deepEqual([prog.enviados, prog.fallidos], [1, 1]);
   });
 });
+
+describe("selección de proveedor SMS", () => {
+  const f = async () => new Response();
+  const TW = { TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "tok", TWILIO_FROM: "+15005550006" };
+  const SG = { SMSGATE_USER: "usuario", SMSGATE_PASSWORD: "clave" };
+  for (const [caso, extra, esperado] of [
+    ["nada → simulado", {}, "simulado"],
+    ["solo textbee", { TEXTBEE_API_KEY: "k" }, "textbee"],
+    ["SMSGate gana a textbee", { ...SG, TEXTBEE_API_KEY: "k" }, "smsgate"],
+    ["Twilio gana a todos", { ...TW, ...SG, TEXTBEE_API_KEY: "k" }, "twilio"],
+    ["Twilio con Messaging Service en vez de número", { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_MESSAGING_SERVICE_SID: "MG1" }, "twilio"],
+    ["Twilio incompleto (sin remitente) no se usa", { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t" }, "simulado"],
+    ["SMSGate incompleto (sin contraseña) no se usa", { SMSGATE_USER: "u" }, "simulado"],
+  ]) {
+    it(caso, () => assert.equal(crearEnviador(crearEnv(extra), f, Date.now).nombre, esperado));
+  }
+});
+
+describe("Twilio", () => {
+  it("POST form-encoded a /Accounts/{SID}/Messages.json con Basic SID:token, To, From y Body", async () => {
+    const env = crearEnv({ TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "secreto", TWILIO_FROM: "+15005550006" });
+    const p = await conPronostico({ env, responder: () => ({ status: 201, body: { sid: "SM1" } }) });
+    const r = await p.pedir("/api/suscribir", postJson({ telefono: "987654321", lugar: "huaraz", consentimiento: true }));
+    const b = await r.json();
+    assert.equal(b.proveedor, "twilio");
+    assert.equal(b.sms_bienvenida, true);
+    assert.equal(p.red.llamadas.length, 1);
+    const l = p.red.llamadas[0];
+    assert.equal(l.url, "https://api.twilio.com/2010-04-01/Accounts/AC123/Messages.json");
+    assert.equal(l.headers.Authorization, `Basic ${btoa("AC123:secreto")}`);
+    assert.equal(l.headers["Content-Type"], "application/x-www-form-urlencoded");
+    assert.equal(l.payload.To, "+51987654321");
+    assert.equal(l.payload.From, "+15005550006");
+    assert.equal(l.payload.MessagingServiceSid, undefined);
+    assert.ok(l.payload.Body.length > 0 && l.payload.Body.length <= 300);
+    assert.equal(smslog(env).length, 0);
+  });
+
+  it("con TWILIO_MESSAGING_SERVICE_SID manda MessagingServiceSid en vez de From", async () => {
+    const env = crearEnv({ TWILIO_ACCOUNT_SID: "AC9", TWILIO_AUTH_TOKEN: "t", TWILIO_MESSAGING_SERVICE_SID: "MG42" });
+    const p = await conPronostico({ env });
+    await p.pedir("/api/suscribir", postJson({ telefono: "987654321", lugar: "huaraz", consentimiento: true }));
+    const l = p.red.llamadas[0];
+    assert.equal(l.payload.MessagingServiceSid, "MG42");
+    assert.equal(l.payload.From, undefined);
+  });
+
+  it("un error de Twilio devuelve ok:false con el estado y no rompe la suscripción", async () => {
+    const env = crearEnv({ TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_FROM: "+1500" });
+    const p = await conPronostico({ env, responder: () => ({ status: 400, body: { code: 21608, message: "unverified" } }) });
+    const r = await p.pedir("/api/suscribir", postJson({ telefono: "987654321", lugar: "huaraz", consentimiento: true }));
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).sms_bienvenida, false);
+    const res = await crearEnviador(env, p.red.fetch ?? (async () => new Response("x", { status: 400 })), Date.now).enviar("+51987654321", "hola");
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 400);
+  });
+});
+
+describe("SMSGate (SMS Gateway for Android)", () => {
+  it("POST JSON a la nube oficial /3rdparty/v1/messages con Basic usuario:clave, textMessage.text y phoneNumbers", async () => {
+    const env = crearEnv({ SMSGATE_USER: "usuario", SMSGATE_PASSWORD: "clave" });
+    const p = await conPronostico({ env, responder: () => ({ status: 202, body: { id: "m1", state: "Pending" } }) });
+    const r = await p.pedir("/api/suscribir", postJson({ telefono: "987654321", lugar: "huaraz", consentimiento: true }));
+    const b = await r.json();
+    assert.equal(b.proveedor, "smsgate");
+    assert.equal(b.sms_bienvenida, true);
+    const l = p.red.llamadas[0];
+    assert.equal(l.url, "https://api.sms-gate.app/3rdparty/v1/messages");
+    assert.equal(l.headers.Authorization, `Basic ${btoa("usuario:clave")}`);
+    assert.equal(l.headers["Content-Type"], "application/json");
+    assert.deepEqual(l.payload.phoneNumbers, ["+51987654321"]);
+    assert.ok(l.payload.textMessage.text.length > 0 && l.payload.textMessage.text.length <= 300);
+    assert.equal(l.payload.message, undefined, "el campo message está obsoleto");
+    assert.equal(smslog(env).length, 0);
+  });
+
+  it("SMSGATE_URL (servidor propio o local) reemplaza la base, con o sin barra final", async () => {
+    const env = crearEnv({ SMSGATE_USER: "u", SMSGATE_PASSWORD: "p", SMSGATE_URL: "https://sms.ejemplo.pe/api/3rdparty/v1/" });
+    const p = await conPronostico({ env });
+    await p.pedir("/api/suscribir", postJson({ telefono: "987654321", lugar: "huaraz", consentimiento: true }));
+    assert.equal(p.red.llamadas[0].url, "https://sms.ejemplo.pe/api/3rdparty/v1/messages");
+  });
+});

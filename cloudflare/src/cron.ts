@@ -1,7 +1,7 @@
 // Envío diario (cron 11:00 UTC = 06:00 en Perú): a cada suscriptor de SMS, el aviso de su lugar o de su celda de
 // 3 km, solo si en las próximas 24 h hay al menos un peligro moderado (nivel 1). Sin peligro no se envía nada.
 // - Solo si el pronóstico es fresco (generado_utc hace menos de 30 h).
-// - Proveedor: textbee si hay TEXTBEE_API_KEY; si no, el simulador (guarda en SUBS `smslog:*`). Ver sms.ts.
+// - Proveedor: Twilio, SMSGate o textbee según los secretos presentes; si no, el simulador (SUBS `smslog:*`). Ver sms.ts.
 // - Como mucho MAX_ENVIOS_POR_CORRIDA suscriptores por corrida (plan gratis: 50 subrequests por invocación). El
 //   avance del día queda en FORECAST `envio:<fecha UTC>`: otra corrida el mismo día sigue desde el cursor y una
 //   corrida repetida (los cron son "al menos una vez") no reenvía lo ya enviado.
