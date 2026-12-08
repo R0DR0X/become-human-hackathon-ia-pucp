@@ -1,13 +1,13 @@
 // SMS: número peruano, texto apto para GSM-7 y el proveedor de envío, elegido por los secretos que existan
 // (en este orden de prioridad):
-// 1. Twilio (sin celular propio; la prueba gratuita envía a números verificados): TWILIO_ACCOUNT_SID,
-//    TWILIO_AUTH_TOKEN y TWILIO_FROM (número) o TWILIO_MESSAGING_SERVICE_SID.
-//    POST https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json, form-urlencoded To/From|MessagingServiceSid/Body,
-//    HTTP Basic SID:token.
-// 2. SMSGate / SMS Gateway for Android (código abierto, nube gratuita; un celular Android con SIM hace de pasarela):
+// 1. SMSGate / SMS Gateway for Android (código abierto, nube gratuita; un celular Android con SIM hace de pasarela):
 //    SMSGATE_USER, SMSGATE_PASSWORD y opcional SMSGATE_URL (por defecto https://api.sms-gate.app/3rdparty/v1).
 //    POST {base}/messages, HTTP Basic usuario:clave, JSON {textMessage: {text}, phoneNumbers: [...]}
 //    (verificado en https://docs.sms-gate.app/features/sending-messages/; el campo `message` está obsoleto).
+// 2. Twilio (sin celular propio; la prueba gratuita envía a números verificados): TWILIO_ACCOUNT_SID,
+//    TWILIO_AUTH_TOKEN y TWILIO_FROM (número) o TWILIO_MESSAGING_SERVICE_SID.
+//    POST https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json, form-urlencoded To/From|MessagingServiceSid/Body,
+//    HTTP Basic SID:token.
 // 3. textbee (https://textbee.dev, app Android + SIM, API alojada) si existe TEXTBEE_API_KEY:
 //    POST https://api.textbee.dev/api/v1/gateway/send-sms, cabecera x-api-key, cuerpo {recipients, message[, deviceId]}.
 // 4. simulado si no hay secretos: guarda cada envío en SUBS `smslog:<hora>:<teléfono>` (7 días) y lo loguea, para que
@@ -150,14 +150,14 @@ function enviadorSimulado(env: EnvSms, ahora: () => number): EnviadorSms {
   };
 }
 
-/** Elige el proveedor por los secretos presentes: Twilio > SMSGate > textbee > simulado (ver el encabezado). */
+/** Elige el proveedor por los secretos presentes: SMSGate > Twilio > textbee > simulado (ver el encabezado). */
 export function crearEnviador(env: EnvSms, fetchImpl: Fetch, ahora: () => number): EnviadorSms {
+  if (env.SMSGATE_USER && env.SMSGATE_PASSWORD) {
+    return enviadorSmsGate(env.SMSGATE_USER, env.SMSGATE_PASSWORD, env.SMSGATE_URL || SMSGATE_URL_DEFECTO, fetchImpl);
+  }
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM: desde, TWILIO_MESSAGING_SERVICE_SID: servicio } = env;
   if (sid && token && (desde || servicio)) {
     return enviadorTwilio(sid, token, servicio ? { MessagingServiceSid: servicio } : { From: desde as string }, fetchImpl);
-  }
-  if (env.SMSGATE_USER && env.SMSGATE_PASSWORD) {
-    return enviadorSmsGate(env.SMSGATE_USER, env.SMSGATE_PASSWORD, env.SMSGATE_URL || SMSGATE_URL_DEFECTO, fetchImpl);
   }
   if (env.TEXTBEE_API_KEY) return enviadorTextbee(env.TEXTBEE_API_KEY, env.TEXTBEE_DEVICE_ID, fetchImpl);
   return enviadorSimulado(env, ahora);

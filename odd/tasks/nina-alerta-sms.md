@@ -30,7 +30,16 @@ Branch: `feat/nina-alerta-sms`. Model work continues in `odd/tasks/model-iterati
 
 ## N7 · How to activate real SMS
 
-Set the secrets of ONE provider (the first complete one wins: Twilio > SMSGate > textbee > simulated); no redeploy needed. Run from `cloudflare/`.
+Set the secrets of ONE provider (the first complete one wins: SMSGate > Twilio > textbee > simulated, since N8); no redeploy needed. Run from `cloudflare/`.
+
+SMSGate (free; install the SMS Gateway for Android app, enable "Cloud server", copy its username/password):
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_USER
+CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_PASSWORD
+# optional, only for a private server (default https://api.sms-gate.app/3rdparty/v1):
+CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_URL
+```
 
 Twilio (no phone; trial credit only sends to numbers verified in the Twilio console):
 
@@ -40,15 +49,6 @@ CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put T
 CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put TWILIO_FROM            # Twilio number, e.g. +1XXXXXXXXXX
 # or, instead of TWILIO_FROM:
 CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put TWILIO_MESSAGING_SERVICE_SID
-```
-
-SMSGate (free; install the SMS Gateway for Android app, enable "Cloud server", copy its username/password):
-
-```bash
-CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_USER
-CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_PASSWORD
-# optional, only for a private server (default https://api.sms-gate.app/3rdparty/v1):
-CLOUDFLARE_ACCOUNT_ID=7f76e45b57067d4bfc128d1049a20607 npx wrangler secret put SMSGATE_URL
 ```
 
 textbee (alternative): `TEXTBEE_API_KEY` and optional `TEXTBEE_DEVICE_ID`, same command.

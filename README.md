@@ -29,10 +29,10 @@ train/        notebook reproducible del modelo (submission_notebook.ipynb)
 models/       manifiesto de los pesos
 ```
 
-SMS: el Worker elige el proveedor según los secretos que tenga: [Twilio](https://www.twilio.com/docs/messaging)
-(no necesita celular; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`),
-[SMSGate](https://docs.sms-gate.app/) (gratis y de código abierto, con un celular Android con chip; `SMSGATE_USER`,
-`SMSGATE_PASSWORD`) o, como alternativa, [textbee](https://github.com/textbee/textbee) (`TEXTBEE_API_KEY`). Sin
+SMS: el Worker elige el proveedor según los secretos que tenga, en este orden: [SMSGate](https://docs.sms-gate.app/)
+(gratis y de código abierto, con un celular Android con chip; `SMSGATE_USER`, `SMSGATE_PASSWORD`),
+[Twilio](https://www.twilio.com/docs/messaging) (no necesita celular; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y
+`TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`) o, como alternativa, [textbee](https://github.com/textbee/textbee) (`TEXTBEE_API_KEY`). Sin
 ninguno, un enviador simulado registra cada SMS en KV y la demo funciona igual. Detalles en
 [`cloudflare/README.md`](cloudflare/README.md).
 

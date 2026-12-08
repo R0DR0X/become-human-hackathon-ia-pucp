@@ -17,7 +17,7 @@ src/index.ts              entrada: fetch (rutea /api) + scheduled (cron)
 src/api.ts                GET /api/pronostico, /api/boletines, /api/boletin/:lugar · POST /api/publicar
 src/validar.ts            validación del cuerpo de /api/publicar
 src/suscripcion.ts        POST /api/suscribir y /api/baja: teléfono, consentimiento, lugar o celda, límites
-src/sms.ts                número peruano, texto GSM-7 ≤ 300, proveedor Twilio, SMSGate, textbee o simulado
+src/sms.ts                número peruano, texto GSM-7 ≤ 300, proveedor SMSGate, Twilio, textbee o simulado
 src/alertas.ts            aviso del día: celda más cercana, peor peligro en 24 h, texto del SMS
 src/cron.ts               envío diario por SMS: frescura, cursor por día, máx. por corrida
 src/store.ts              claves y formato en KV
@@ -96,12 +96,12 @@ guarde 5 min un 503 y use su respaldo `data/`). Errores: `{"ok": false, "error":
 
 **Proveedor elegido por los secretos que existan** (`crearEnviador` en `src/sms.ts`), en este orden:
 
-1. **Twilio** (no necesita celular; la cuenta de prueba trae crédito y solo envía a números verificados):
-   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`.
-   `POST https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json` (form, Basic SID:token).
-2. **[SMSGate](https://docs.sms-gate.app/)** (código abierto, nube gratis, app Android + SIM peruana):
+1. **[SMSGate](https://docs.sms-gate.app/)** (código abierto, nube gratis, app Android + SIM peruana):
    `SMSGATE_USER`, `SMSGATE_PASSWORD` y opcional `SMSGATE_URL` (por defecto `https://api.sms-gate.app/3rdparty/v1`).
    `POST {base}/messages` con Basic y `{"textMessage": {"text": "…"}, "phoneNumbers": ["+519XXXXXXXX"]}`.
+2. **Twilio** (no necesita celular; la cuenta de prueba trae crédito y solo envía a números verificados):
+   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`.
+   `POST https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json` (form, Basic SID:token).
 3. **[textbee](https://github.com/textbee/textbee)** (app Android, 50 SMS/día y 300/mes gratis): `TEXTBEE_API_KEY` y
    opcional `TEXTBEE_DEVICE_ID`; `POST https://api.textbee.dev/api/v1/gateway/send-sms` con `x-api-key`.
 
@@ -207,7 +207,7 @@ Valores de la referencia de Cloudflare incluida en `.skills/` (no consultados en
 | KV lecturas | 100 000 / día | 1–3 por pedido a la API |
 | KV escrituras | 1 000 / día (1 por segundo por clave) | 3 por publicación (4/día), 1 por suscripción o cambio, 1 por corrida del cron |
 | KV borrados / listados | 1 000 / día cada uno | bajas / ~1 listado por corrida |
-| SMS (crédito de prueba de Twilio, o textbee gratis: 50 / día, 300 / mes) | según proveedor | 1 por suscriptor con peligro + 1 de bienvenida |
+| SMS (SMSGate gratis con un celular Android; crédito de prueba de Twilio; o textbee: 50 / día, 300 / mes) | según proveedor | 1 por suscriptor con peligro + 1 de bienvenida |
 | KV tamaño de valor | 25 MiB | el Worker corta en 5 MB |
 | KV consistencia | eventual, hasta ~60 s entre regiones | una publicación nueva puede tardar ~1 min en verse en todas partes |
 | Assets | 20 000 archivos, 25 MiB por archivo | 29 archivos |

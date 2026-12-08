@@ -37,8 +37,8 @@
   },
 
   // Secretos: se cargan con `npx wrangler secret put <NOMBRE>`; nunca en este archivo ni en el código.
-  // Opcionales (no van en "required"): TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM, SMSGATE_USER/SMSGATE_PASSWORD
-  // o TEXTBEE_API_KEY. Sin ellos los SMS se simulan (SUBS `smslog:*`); ver README.md, "Avisos por SMS".
+  // Opcionales (no van en "required"), en orden de prioridad: SMSGATE_USER/SMSGATE_PASSWORD,
+  // TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM o TEXTBEE_API_KEY. Sin ellos los SMS se simulan (SUBS `smslog:*`); ver README.md, "Avisos por SMS".
   "secrets": {
     "required": ["PUBLISH_TOKEN"]
   },
