@@ -17,7 +17,7 @@ src/index.ts              entrada: fetch (rutea /api) + scheduled (cron)
 src/api.ts                GET /api/pronostico, /api/boletines, /api/boletin/:lugar · POST /api/publicar
 src/validar.ts            validación del cuerpo de /api/publicar
 src/suscripcion.ts        POST /api/suscribir y /api/baja: teléfono, consentimiento, lugar o celda, límites
-src/sms.ts                número peruano, texto GSM-7 ≤ 300, proveedor textbee o simulado
+src/sms.ts                número peruano, texto GSM-7 ≤ 300, proveedor Twilio, SMSGate, textbee o simulado
 src/alertas.ts            aviso del día: celda más cercana, peor peligro en 24 h, texto del SMS
 src/cron.ts               envío diario por SMS: frescura, cursor por día, máx. por corrida
 src/store.ts              claves y formato en KV
@@ -94,12 +94,19 @@ guarde 5 min un 503 y use su respaldo `data/`). Errores: `{"ok": false, "error":
 
 ## Avisos por SMS
 
-**Proveedor: [textbee](https://github.com/textbee/textbee)** (app Android + SIM peruana, API alojada gratis:
-50 SMS/día, 300/mes). Con el secreto `TEXTBEE_API_KEY` el Worker envía
-`POST https://api.textbee.dev/api/v1/gateway/send-sms` con la cabecera `x-api-key` y el cuerpo
-`{"recipients": ["+519XXXXXXXX"], "message": "…"}` (más `deviceId` si existe `TEXTBEE_DEVICE_ID`; si no, textbee
-usa el teléfono por defecto de la cuenta). **Sin el secreto se usa un proveedor simulado**: cada SMS se guarda en
-`SUBS` `smslog:*` y se loguea (`sms_simulado`), así la demo funciona de punta a punta sin gastar SMS. Los dos están
+**Proveedor elegido por los secretos que existan** (`crearEnviador` en `src/sms.ts`), en este orden:
+
+1. **Twilio** (no necesita celular; la cuenta de prueba trae crédito y solo envía a números verificados):
+   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`.
+   `POST https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json` (form, Basic SID:token).
+2. **[SMSGate](https://docs.sms-gate.app/)** (código abierto, nube gratis, app Android + SIM peruana):
+   `SMSGATE_USER`, `SMSGATE_PASSWORD` y opcional `SMSGATE_URL` (por defecto `https://api.sms-gate.app/3rdparty/v1`).
+   `POST {base}/messages` con Basic y `{"textMessage": {"text": "…"}, "phoneNumbers": ["+519XXXXXXXX"]}`.
+3. **[textbee](https://github.com/textbee/textbee)** (app Android, 50 SMS/día y 300/mes gratis): `TEXTBEE_API_KEY` y
+   opcional `TEXTBEE_DEVICE_ID`; `POST https://api.textbee.dev/api/v1/gateway/send-sms` con `x-api-key`.
+
+**Sin secretos se usa un proveedor simulado**: cada SMS se guarda en
+`SUBS` `smslog:*` y se loguea (`sms_simulado`), así la demo funciona de punta a punta sin gastar SMS. Todos están
 detrás de la misma interfaz (`EnviadorSms` en `src/sms.ts`); cambiar a otro proveedor es escribir otro `enviar`.
 
 ### `POST /api/suscribir`
@@ -132,7 +139,7 @@ revela qué números están suscritos). La página `/baja/` de la web llama a es
 4. **solo si hay al menos nivel 1 (moderado)** manda un SMS de ≤ 300 caracteres (2 segmentos GSM-7, sin tildes):
    `Nina Alerta: HELADA ALTO (nivel 2 de 3) en Huaraz desde lun 8, 02:00. Cubre o riega tus cultivos en la tarde y
    guarda a las crias. BAJA en nina-alerta.rodrigopianto2005.workers.dev/baja`. **Sin peligro no se manda nada**
-   (decisión: no gastar el cupo gratis de textbee y no acostumbrar a la gente a ignorar los SMS); se cuenta como
+   (decisión: no gastar el cupo gratis del proveedor y no acostumbrar a la gente a ignorar los SMS); se cuenta como
    `omitidos`;
 5. como mucho `MAX_ENVIOS_POR_CORRIDA` (var, 40) suscriptores por corrida, por el límite de 50 subrequests del plan
    gratis. El cursor queda en `envio:<fecha>`: si hay más suscriptores, agregar corridas el mismo día, p. ej.
@@ -140,7 +147,7 @@ revela qué números están suscritos). La página `/baja/` de la web llama a es
 6. log final `cron_resumen` con `proveedor`, `enviados`, `fallidos`, `omitidos` y si quedan pendientes.
 
 Probar en local: `npx wrangler dev --test-scheduled` y `curl "http://127.0.0.1:8787/__scheduled?cron=0+11+*+*+*"`
-(sin `TEXTBEE_API_KEY` los SMS quedan en `smslog:*`).
+(sin secretos de proveedor los SMS quedan en `smslog:*`).
 
 ## Assets
 
@@ -172,8 +179,10 @@ Desde `cloudflare/`, con `npm install` hecho:
    ```
    openssl rand -hex 32            # generar PUBLISH_TOKEN
    npx wrangler secret put PUBLISH_TOKEN
-   npx wrangler secret put TEXTBEE_API_KEY     # opcional: sin él los SMS se simulan
-   npx wrangler secret put TEXTBEE_DEVICE_ID   # opcional: el id del celular en el panel de textbee
+   npx wrangler secret put TWILIO_ACCOUNT_SID  # opcional (Twilio): sin proveedor los SMS se simulan
+   npx wrangler secret put TWILIO_AUTH_TOKEN
+   npx wrangler secret put TWILIO_FROM         # o TWILIO_MESSAGING_SERVICE_SID
+   # alternativas: SMSGATE_USER + SMSGATE_PASSWORD, o TEXTBEE_API_KEY (+ TEXTBEE_DEVICE_ID)
    npx wrangler secret list
    ```
 4. **Deploy**: `npm run check` y luego `npx wrangler deploy`. Anotar la URL
@@ -198,7 +207,7 @@ Valores de la referencia de Cloudflare incluida en `.skills/` (no consultados en
 | KV lecturas | 100 000 / día | 1–3 por pedido a la API |
 | KV escrituras | 1 000 / día (1 por segundo por clave) | 3 por publicación (4/día), 1 por suscripción o cambio, 1 por corrida del cron |
 | KV borrados / listados | 1 000 / día cada uno | bajas / ~1 listado por corrida |
-| SMS (textbee gratis) | 50 / día, 300 / mes | 1 por suscriptor con peligro + 1 de bienvenida |
+| SMS (crédito de prueba de Twilio, o textbee gratis: 50 / día, 300 / mes) | según proveedor | 1 por suscriptor con peligro + 1 de bienvenida |
 | KV tamaño de valor | 25 MiB | el Worker corta en 5 MB |
 | KV consistencia | eventual, hasta ~60 s entre regiones | una publicación nueva puede tardar ~1 min en verse en todas partes |
 | Assets | 20 000 archivos, 25 MiB por archivo | 29 archivos |
