@@ -1,136 +1,299 @@
-// Vista del productor: un lugar, el peor aviso, la ventana de quema y franjas de 72 h.
-// Solo usa lugares[] del JSON: no necesita descomprimir grillas.
+// Vista del productor: "¿Dónde estás?" (ubicación del teléfono o lista de lugares) → "Cómo te va a ir" hoy, esta
+// noche y mañana, con una tarjeta por peligro (color + icono + palabra + una acción), y el alta de avisos por SMS.
 import { CONFIG } from "./config.js";
-import { cargarPronostico } from "./datos.js";
+import { cargarPronostico, decodificarArreglo, puedeDescomprimir } from "./datos.js";
 import { NIVELES, PELIGROS, PELIGRO_META } from "./niveles.js";
-import { peorAviso, titular, filasQuema, resumenFranja, miles } from "./resumen.js";
+import { filasQuema, miles } from "./resumen.js";
 import { fechaPeru, emitidoLocal } from "./tiempo.js";
-import { el, puntos, etiquetaNivel, franja, ejeDias, leyenda, avisoDatos } from "./ui.js";
+import { el, puntos, avisoDatos } from "./ui.js";
+import {
+  celdaMasCercana, lugarMasCercano, nivelesCelda, indiceAhora, periodos, tarjetas, normalizarTelefono, normalizarBusqueda,
+} from "./ubicacion.js";
 
 const $ = (id) => document.getElementById(id);
-const estado = { pron: null, origen: null, lugarId: null };
+const CLAVE_UBICACION = "nina-alerta:ubicacion";
+const CLAVE_PRONOSTICO = "nina-alerta:pronostico";
+const SVG = "http://www.w3.org/2000/svg";
 
-function leerGuardado() {
-  try { return localStorage.getItem(CONFIG.claveLugar); } catch { return null; }
-}
-function guardar(id) {
-  try { localStorage.setItem(CONFIG.claveLugar, id); } catch { /* modo privado: sin memoria */ }
-}
+/** estado.sel: {tipo: "lugar", id} | {tipo: "celda", lat, lon, fila, columna} */
+const estado = { pron: null, origen: null, sel: null, grillas: null };
 
-function lugarInicial(pron) {
-  const ids = pron.lugares.map((l) => l.id);
-  const url = new URLSearchParams(location.search).get("lugar");
-  for (const c of [url, leerGuardado(), "huaraz"]) if (c && ids.includes(c)) return c;
-  return ids[0];
-}
+const guardarLocal = (k, v) => { try { localStorage.setItem(k, v); } catch { /* modo privado */ } };
+const leerLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const borrarLocal = (k) => { try { localStorage.removeItem(k); } catch { /* nada */ } };
 
-const check = () => {
-  const s = document.createElementNS(document.querySelector("nav.tabs svg").namespaceURI, "svg");
-  s.setAttribute("width", "20"); s.setAttribute("height", "20"); s.setAttribute("viewBox", "0 0 20 20"); s.setAttribute("aria-hidden", "true");
-  s.innerHTML = '<circle cx="10" cy="10" r="8" fill="none" stroke="#a5361f" stroke-width="1.6"/><path d="M6 10.5l2.6 2.6L14 7.5" fill="none" stroke="#a5361f" stroke-width="1.8" stroke-linecap="round"/>';
+function icono(peligro) {
+  const s = document.createElementNS(SVG, "svg");
+  s.setAttribute("viewBox", "0 0 16 16");
+  s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(SVG, "path");
+  p.setAttribute("d", PELIGRO_META[peligro].icono);
+  p.setAttribute("fill", "none");
+  p.setAttribute("stroke", "currentColor");
+  p.setAttribute("stroke-width", "1.6");
+  p.setAttribute("stroke-linecap", "round");
+  p.setAttribute("stroke-linejoin", "round");
+  s.append(p);
   return s;
-};
-
-function pintarAlerta(lugar, t) {
-  const nv = NIVELES[t.nivel];
-  const nivelTxt = t.nivel === 0 ? "Sin aviso · todo tranquilo" : `Nivel ${t.nivel} de 3 · ${nv.nombre} · ${nv.accion}`;
-  $("alerta-nivel").className = `lvl tx${t.nivel}`;
-  $("alerta-nivel").replaceChildren(puntos(t.nivel), nivelTxt);
-  $("alerta-t").textContent = t.titulo;
-  $("alerta-sub").textContent = t.sub;
-  $("alerta-acciones").replaceChildren(...t.acciones.map((a) => el("li", {}, check(), a)));
-
-  const med = $("medidor");
-  med.setAttribute("aria-label", t.nivel === 0 ? "Sin aviso" : `Nivel ${t.nivel} de 3: ${nv.nombre}`);
-  // se llena de abajo hacia arriba, con el color del nivel
-  [...med.children].forEach((i, k) => { i.className = 2 - k < t.nivel ? `l${t.nivel}` : ""; });
-  $("valor-etq").textContent = t.etiquetaValor;
-  $("valor-num").textContent = t.valor;
-  $("valor").hidden = false;
 }
 
-function pintarQuema(lugar, hoy) {
-  const filas = filasQuema(lugar, hoy, estado.pron.horas_local);
+function mensaje(id, texto, tipo = "info") {
+  const m = $(id);
+  m.hidden = !texto;
+  m.className = `mensaje ${tipo}`;
+  m.textContent = texto || "";
+}
+
+// ---------------------------------------------------------------- lista de lugares
+
+function pintarLista(filtro = "") {
+  const q = normalizarBusqueda(filtro);
+  const lugares = estado.pron.lugares.filter((l) => !q || normalizarBusqueda(l.nombre).includes(q));
+  $("lista-lugares").replaceChildren(...(lugares.length ? lugares.map((l) => el("li", {},
+    el("button", {
+      type: "button", class: "lugar", "aria-current": estado.sel?.tipo === "lugar" && estado.sel.id === l.id ? "true" : null,
+      onclick: () => elegir({ tipo: "lugar", id: l.id }),
+    }, el("span", {}, l.nombre), el("small", {}, `${miles(l.elevacion_m)} m`)))) :
+    [el("li", { class: "vacio" }, "No encontramos ese lugar. Prueba con otro nombre.")]));
+}
+
+// ---------------------------------------------------------------- ubicación
+
+async function grillas() {
+  if (estado.grillas) return estado.grillas;
+  const out = {};
+  for (const p of PELIGROS) {
+    const arr = estado.pron.peligros[p]?.niveles_grilla;
+    if (arr) out[p] = await decodificarArreglo(arr);
+  }
+  estado.grillas = out;
+  return out;
+}
+
+function fueraDeCobertura(lat, lon) {
+  const cerca = lugarMasCercano(estado.pron.lugares, lat, lon);
+  mensaje("ubicacion-msg", `Tu ubicación está fuera de la zona que cubrimos (Callejón de Huaylas y Conchucos, Áncash)` +
+    (cerca ? `; el lugar más cercano es ${cerca.lugar.nombre}, a ${Math.round(cerca.km)} km` : "") +
+    ". Elige un lugar de la lista.", "alerta");
+  $("buscar").focus();
+}
+
+function usarUbicacion() {
+  if (!("geolocation" in navigator)) {
+    mensaje("ubicacion-msg", "Este navegador no puede darnos tu ubicación. Elige tu lugar en la lista.", "alerta");
+    return;
+  }
+  const btn = $("usar-ubicacion");
+  btn.disabled = true;
+  mensaje("ubicacion-msg", "Buscando tu ubicación…");
+  navigator.geolocation.getCurrentPosition((pos) => {
+    btn.disabled = false;
+    const { latitude: lat, longitude: lon } = pos.coords;
+    const celda = celdaMasCercana(estado.pron.grilla, lat, lon);
+    if (!celda) { fueraDeCobertura(lat, lon); return; }
+    mensaje("ubicacion-msg", "");
+    elegir({ tipo: "celda", lat, lon, ...celda });
+  }, (err) => {
+    btn.disabled = false;
+    const motivo = err.code === 1 ? "No diste permiso para usar tu ubicación." :
+      err.code === 3 ? "Tu ubicación tardó demasiado." : "No pudimos obtener tu ubicación.";
+    mensaje("ubicacion-msg", `${motivo} Elige tu lugar en la lista.`, "alerta");
+  }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
+// ---------------------------------------------------------------- resultado
+
+async function nivelesDeSeleccion() {
+  const sel = estado.sel;
+  const lugares = estado.pron.lugares;
+  if (sel.tipo === "lugar") {
+    const lugar = lugares.find((l) => l.id === sel.id);
+    return { lugar, niveles: lugar.horario.niveles, referencia: el("span", {}, el("b", {}, lugar.nombre), ` · ${miles(lugar.elevacion_m)} m`) };
+  }
+  const cerca = lugarMasCercano(lugares, sel.lat, sel.lon);
+  const elev = estado.pron.grilla.elevacion_m;
+  let niveles;
+  if (puedeDescomprimir()) {
+    try { niveles = nivelesCelda(await grillas(), sel.fila, sel.columna); } catch { niveles = null; }
+  }
+  if (!niveles) {
+    // Sin DecompressionStream: se usa el lugar con nombre más cercano.
+    return { lugar: cerca.lugar, niveles: cerca.lugar.horario.niveles,
+      referencia: el("span", {}, el("b", {}, `Cerca de ${cerca.lugar.nombre}`), " (este navegador no puede abrir el mapa de 3 km)") };
+  }
+  let metros = null;
+  if (elev) {
+    try {
+      estado.elev ??= await decodificarArreglo(elev);
+      const e = estado.elev;
+      metros = e.datos[sel.fila * e.forma[e.forma.length - 1] + sel.columna];
+    } catch { /* sin altura */ }
+  }
+  const km = Math.round(cerca.km);
+  return { lugar: cerca.lugar, niveles, referencia: el("span", {}, el("b", {}, "Tu zona de 3 km"),
+    metros ? ` · ${miles(metros)} m` : "", ` · ${km <= 1 ? "en" : `a ${km} km de`} ${cerca.lugar.nombre}`) };
+}
+
+function tarjeta(t) {
+  const meta = PELIGRO_META[t.peligro];
+  const nv = NIVELES[t.nivel];
+  return el("li", { class: `tarjeta n${t.nivel}` },
+    el("span", { class: `ico l${t.nivel}` }, icono(t.peligro)),
+    el("div", {},
+      el("p", { class: "que" }, el("b", {}, meta.nombre), " · ", el("span", { class: `palabra tx${t.nivel}` }, puntos(t.nivel), ` ${nv.nombre}`),
+        el("span", { class: "hora" }, ` desde las ${t.hora}`)),
+      el("p", { class: "accion" }, meta.acciones[t.nivel].charAt(0).toUpperCase() + meta.acciones[t.nivel].slice(1) + ".")));
+}
+
+function periodo(p, niveles, horas) {
+  const ts = tarjetas(niveles, p, horas);
+  const conPeligro = ts.filter((t) => t.nivel > 0);
+  const sin = ts.filter((t) => t.nivel === 0).map((t) => PELIGRO_META[t.peligro].corto.toLowerCase());
+  const cuerpo = conPeligro.length ? el("ul", { class: "tarjetas" }, conPeligro.map(tarjeta)) :
+    el("p", { class: "tranquilo" }, el("span", { class: "ok-ico", "aria-hidden": "true" }, "✓"), "Tranquilo: sin peligros.");
+  return el("section", { class: "periodo", "aria-label": p.titulo },
+    el("h3", {}, p.titulo),
+    cuerpo,
+    conPeligro.length && sin.length ? el("p", { class: "sin" }, `Sin peligro de ${sin.join(", ")}.`) : null);
+}
+
+async function render() {
+  const pron = estado.pron;
+  const { lugar, niveles, referencia } = await nivelesDeSeleccion();
+  const hoy = fechaPeru();
+  const horas = pron.horas_local;
+  const ps = periodos(horas, hoy, indiceAhora(horas, Date.now()));
+  $("pron-t").textContent = estado.sel.tipo === "lugar" ? `Cómo te va a ir en ${lugar.nombre}` : "Cómo te va a ir en tu zona";
+  $("referencia").replaceChildren(referencia, ` · pronóstico del ${emitidoLocal(pron.generado_utc)}`);
+  $("periodos").replaceChildren(...ps.map((p) => periodo(p, niveles, horas)));
+
+  const filas = filasQuema(lugar, hoy, horas);
+  $("quema-t").textContent = estado.sel.tipo === "lugar" ? "¿Puedo quemar rastrojo?" : `¿Puedo quemar rastrojo? (en ${lugar.nombre})`;
   $("quema").replaceChildren(...(filas.length ? filas.map((f) => el("li", { class: f.ok ? "ok" : "no" },
     el("span", { class: "mk", "aria-hidden": "true" }, f.ok ? "✓" : "✕"),
     el("span", {}, el("b", {}, f.titulo), el("span", { class: "d" }, f.detalle)))) :
     [el("li", { class: "no" }, el("span", {}, el("b", {}, "Sin horas de luz en este pronóstico.")))]));
-}
 
-function pintarFranjas(lugar) {
-  const H = estado.pron.horas_local;
-  const cont = $("franjas");
-  cont.replaceChildren();
-  for (const p of PELIGROS) {
-    const niveles = lugar.horario.niveles[p];
-    cont.append(el("div", { class: "n" }, PELIGRO_META[p].corto),
-      franja(niveles, resumenFranja(niveles, H, PELIGRO_META[p].nombre)));
-  }
-  cont.append(el("div"), ejeDias(H));
-  cont.parentElement.querySelector(".key")?.remove();
-  cont.after(leyenda());
-}
-
-function pintarLista() {
-  const lista = $("lista-lugares");
-  lista.replaceChildren(...estado.pron.lugares.map((l) => {
-    const a = peorAviso(l);
-    const b = el("button", { type: "submit", value: l.id, "aria-current": l.id === estado.lugarId ? "true" : null },
-      el("span", {}, l.nombre, " ", el("small", {}, `${miles(l.elevacion_m)} m`)),
-      el("span", { class: "lv" }, etiquetaNivel(a.nivel, { corto: true }), a.nivel ? el("span", {}, PELIGRO_META[a.peligro].corto) : null));
-    return el("li", {}, b);
-  }));
-}
-
-function render() {
-  const pron = estado.pron;
-  const lugar = pron.lugares.find((l) => l.id === estado.lugarId);
-  const hoy = fechaPeru();
-  document.title = `Nina Alerta · ${lugar.nombre}`;
-  $("donde").replaceChildren(el("b", {}, lugar.nombre), ` · ${miles(lugar.elevacion_m)} m · pronóstico del ${emitidoLocal(pron.generado_utc)}`);
-  pintarAlerta(lugar, titular(peorAviso(lugar), lugar, hoy, pron.horas_local));
-  pintarQuema(lugar, hoy);
-  pintarFranjas(lugar);
   const aviso = avisoDatos(estado.origen, pron.generado_utc);
   $("aviso-datos").hidden = !aviso;
   $("aviso-datos").textContent = aviso || "";
-  $("pie-modelo").textContent = `Pronóstico de 3 km con nuestro modelo (Become Human) sobre el GFS más reciente${pron.fuente?.proveedor ? ` de ${pron.fuente.proveedor.split(" ")[0]}` : ""}, emitido el ${emitidoLocal(pron.generado_utc)}. No incluye lluvias ni huaicos: para eso, sigue los avisos de SENAMHI.`;
+  document.title = `Nina Alerta · ${estado.sel.tipo === "lugar" ? lugar.nombre : "Tu zona"}`;
+  $("sms-lugar").textContent = estado.sel.tipo === "lugar" ? `Avisos para ${lugar.nombre}.` : `Avisos para tu zona de 3 km (cerca de ${lugar.nombre}).`;
+  $("pronostico").hidden = false;
+  document.body.classList.add("con-lugar");
+}
+
+async function elegir(sel, { enfocar = true } = {}) {
+  estado.sel = sel;
+  if (sel.tipo === "lugar") {
+    guardarLocal(CONFIG.claveLugar, sel.id);
+    borrarLocal(CLAVE_UBICACION);
+  } else {
+    guardarLocal(CLAVE_UBICACION, JSON.stringify({ lat: sel.lat, lon: sel.lon }));
+  }
+  $("buscar").value = "";
+  document.body.classList.remove("cambiando");
+  pintarLista();
+  await render();
+  if (enfocar) $("pronostico").focus();
+}
+
+function seleccionInicial() {
+  const pron = estado.pron;
+  const ids = pron.lugares.map((l) => l.id);
+  const url = new URLSearchParams(location.search).get("lugar");
+  if (url && ids.includes(url)) return { tipo: "lugar", id: url };
+  try {
+    const u = JSON.parse(leerLocal(CLAVE_UBICACION) || "null");
+    if (u && Number.isFinite(u.lat) && Number.isFinite(u.lon)) {
+      const celda = celdaMasCercana(pron.grilla, u.lat, u.lon);
+      if (celda) return { tipo: "celda", lat: u.lat, lon: u.lon, ...celda };
+    }
+  } catch { /* nada guardado */ }
+  const id = leerLocal(CONFIG.claveLugar);
+  return id && ids.includes(id) ? { tipo: "lugar", id } : null;
+}
+
+// ---------------------------------------------------------------- SMS
+
+async function suscribirSms(ev) {
+  ev.preventDefault();
+  const tel = normalizarTelefono($("telefono").value);
+  if (!estado.sel) { mensaje("sms-msg", "Primero elige tu lugar o usa tu ubicación (arriba).", "alerta"); $("donde-t").scrollIntoView(); return; }
+  if (!tel) { mensaje("sms-msg", "Escribe un celular de 9 dígitos que empiece con 9 (por ejemplo 987 654 321).", "alerta"); $("telefono").focus(); return; }
+  if (!$("consentimiento").checked) { mensaje("sms-msg", "Marca la casilla para aceptar recibir los SMS.", "alerta"); $("consentimiento").focus(); return; }
+  const cuerpo = { telefono: tel, consentimiento: true, ...(estado.sel.tipo === "lugar" ? { lugar: estado.sel.id } : { lat: estado.sel.lat, lon: estado.sel.lon }) };
+  const btn = $("sms-enviar");
+  btn.disabled = true;
+  mensaje("sms-msg", "Enviando…");
+  try {
+    const r = await fetch(CONFIG.api.suscribir, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.ok) {
+      mensaje("sms-msg", `Listo: te avisaremos por SMS al ${d.telefono} para ${d.nombre}.` +
+        (d.proveedor === "simulado" ? " (Demo: el envío de SMS está en modo de prueba.)" : " Te llegará un SMS de confirmación."), "ok");
+      $("form-sms").reset();
+    } else {
+      mensaje("sms-msg", d.error || "No pudimos registrarte. Inténtalo de nuevo.", "alerta");
+    }
+  } catch {
+    mensaje("sms-msg", "Sin conexión: no pudimos registrarte. Inténtalo cuando tengas señal.", "alerta");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------- inicio
+
+async function cargar() {
+  try {
+    const r = await cargarPronostico();
+    guardarLocal(CLAVE_PRONOSTICO, JSON.stringify(r.datos));
+    return r;
+  } catch (e) {
+    // Sin conexión: el último pronóstico guardado en este teléfono.
+    const guardado = leerLocal(CLAVE_PRONOSTICO);
+    if (guardado) return { datos: JSON.parse(guardado), origen: "respaldo" };
+    throw e;
+  }
 }
 
 function mostrarError(e) {
-  $("alerta-t").textContent = "No pudimos cargar el pronóstico";
-  $("donde").textContent = "Sin datos por ahora.";
-  $("medidor").setAttribute("aria-label", "Sin datos");
-  document.querySelectorAll(".panel, .cta").forEach((s) => { s.hidden = true; });
   const err = $("error");
   err.hidden = false;
-  err.replaceChildren("Revisa tu conexión e inténtalo de nuevo. No se mostró ningún aviso viejo.",
+  err.replaceChildren("No pudimos cargar el pronóstico. Revisa tu conexión e inténtalo de nuevo.",
     el("br"), el("button", { class: "btn ghost", type: "button", onclick: () => location.reload() }, "Reintentar"));
   console.error(e);
 }
 
 async function iniciar() {
+  $("form-sms").addEventListener("submit", suscribirSms);
   let r;
-  try { r = await cargarPronostico(); } catch (e) { mostrarError(e); return; }
+  try { r = await cargar(); } catch (e) { mostrarError(e); return; }
   estado.pron = r.datos;
   estado.origen = r.origen;
-  estado.lugarId = lugarInicial(r.datos);
 
-  const dlg = $("dlg-lugar");
-  const cambiar = $("cambiar");
-  cambiar.disabled = false;
-  cambiar.addEventListener("click", () => { pintarLista(); dlg.showModal(); dlg.querySelector('[aria-current="true"]')?.focus(); });
-  dlg.addEventListener("close", () => {
-    const id = dlg.returnValue;
-    if (id && id !== "cerrar" && estado.pron.lugares.some((l) => l.id === id)) {
-      estado.lugarId = id;
-      guardar(id);
-      render();
-    }
-    dlg.returnValue = "";
-    cambiar.focus();
+  const btn = $("usar-ubicacion");
+  if (!window.isSecureContext || !("geolocation" in navigator)) {
+    $("razon").textContent = "Este navegador no puede darnos tu ubicación: elige tu lugar en la lista.";
+  } else {
+    btn.disabled = false;
+    btn.addEventListener("click", usarUbicacion);
+  }
+  const buscar = $("buscar");
+  buscar.disabled = false;
+  buscar.addEventListener("input", () => pintarLista(buscar.value));
+  buscar.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); $("lista-lugares").querySelector("button")?.click(); }
   });
-  render();
+  $("cambiar").addEventListener("click", () => {
+    document.body.classList.add("cambiando");
+    $("donde").scrollIntoView({ block: "start" });
+    buscar.focus({ preventScroll: true });
+  });
+  pintarLista();
+  const sel = seleccionInicial();
+  if (sel) await elegir(sel, { enfocar: false });
 }
 
 iniciar();

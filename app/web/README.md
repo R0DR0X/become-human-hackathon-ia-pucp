@@ -5,13 +5,15 @@ Worker de Cloudflare como *static assets*; el Worker además responde la API. Di
 (01 = productor, artboard elegido; 03 = autoridad).
 
 ```
-index.html             vista del productor (móvil primero, 390 px)          → js/productor.js
+index.html             vista del productor (móvil primero, una columna)     → js/productor.js + js/ubicacion.js
+baja/index.html        dejar de recibir SMS (/baja/, enlace de cada SMS)   → js/baja.js
 autoridad/index.html   vista de autoridad (/autoridad/, escritorio 1440 px) → js/autoridad.js + js/mapa.js
 css/base.css           tokens del diseño, niveles, franjas, botones, foco
 css/productor.css · css/autoridad.css
 js/config.js           rutas de la API y del respaldo
 js/datos.js            carga con respaldo + decodificación zlib+base64 (DecompressionStream "deflate")
 js/niveles.js          niveles 0–3 (colores, nombres), peligros y acciones (= app/engine/config.py)
+js/ubicacion.js        lógica pura: celda de 3 km y lugar más cercano, tramos hoy/noche/mañana, tarjetas, teléfono
 js/resumen.js          lógica pura: peor aviso, titulares, ventana de quema, resumen de franjas, ranking
 js/tiempo.js           horas locales de Perú leídas como texto (no depende de la zona del navegador)
 js/ui.js               nodos compartidos (puntos de nivel, franja de 72 h, eje de días, aviso de datos)
@@ -27,16 +29,30 @@ tests/                 node --test app/web/tests/*.test.js
    pronóstico tiene más de 9 h (`CONFIG.horasDesactualizado`).
 2. `GET /api/boletines` (`{"emitido_local", "textos": {id: texto}}`) → `/data/boletines.json`. La vista de autoridad
    muestra `textos.autoridades`.
-3. El productor solo usa `lugares[]` (horario, días, ventana de quema). La autoridad decodifica en el navegador
+3. El productor usa `lugares[]` (lugar elegido de la lista) o, con "Usar mi ubicación", decodifica las 4
+   `niveles_grilla` y lee la celda de 3 km de su posición (fila/columna más cercana en `grilla.lat`/`grilla.lon`;
+   fuera de la grilla → mensaje "fuera de cobertura" y la lista). La autoridad decodifica en el navegador
    `peligros.<id>.niveles_grilla` (72 × 70 × 35, uint8) y `grilla.elevacion_m` (int16, curvas de 4 000 y 5 000 m).
    Fila 0 = sur (se dibuja abajo), columna 0 = oeste. Sin `DecompressionStream` el mapa muestra un aviso y la
    tabla de lugares (equivalente accesible del mapa) sigue funcionando.
-4. Lugar elegido: `?lugar=<id>` > `localStorage["nina-alerta:lugar"]` > Huaraz. Lo comparten las dos vistas.
+4. Lugar elegido: `?lugar=<id>` > ubicación guardada (`localStorage["nina-alerta:ubicacion"]`) >
+   `localStorage["nina-alerta:lugar"]`; sin nada, la página pregunta "¿Dónde estás?".
+5. Sin conexión: el productor guarda el último pronóstico en `localStorage["nina-alerta:pronostico"]` y lo usa
+   (con el aviso de datos guardados) si la API y el respaldo fallan.
+
+## Vista del productor
+
+"¿Dónde estás?" → botón grande "Usar mi ubicación" (Geolocation, solo en HTTPS; la posición no sale del teléfono
+salvo que se suscriba por SMS con ella) o búsqueda en la lista de lugares. Luego "Cómo te va a ir": hoy, esta noche
+y mañana, una tarjeta por peligro con color + icono + palabra (nunca solo color) + una acción, de mayor a menor
+riesgo; "¿Puedo quemar rastrojo?" del lugar con nombre más cercano; y el alta de SMS (celular, casilla de
+consentimiento, `POST /api/suscribir`) con el enlace a `/baja/`.
 
 ## Probar en local
 
 ```
-cd app/web && python3 -m http.server 8000     # http://127.0.0.1:8000/ y /autoridad/
+cd cloudflare && npx wrangler dev               # http://127.0.0.1:8787/ (web + API + SMS simulados)
+cd app/web && python3 -m http.server 8000     # solo la web: http://127.0.0.1:8000/ y /autoridad/
 node --test app/web/tests/*.test.js            # desde la raíz del repo
 ```
 
