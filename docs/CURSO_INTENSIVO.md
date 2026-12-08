@@ -730,10 +730,13 @@ GFS en vivo (Open-Meteo, caché 3 h) → 20 U-Nets + ridge GLtau30 + modelo de 0
   provisionales y hay que calibrarlos con SENAMHI y con la gente de la zona (`app/engine/README.md`).
 - **Tiempo.** Una corrida con GFS en vivo tarda 2 min 40 s en una CPU de 4 núcleos, con 0.65 GB de memoria pico.
 
-**La web y el bot** (L73, L74): una web estática con vista de productor y vista de autoridad (mapa de 3 km, deslizador
+**La web y los avisos por SMS** (L73, L74): una web estática con vista de productor y vista de autoridad (mapa de 3 km, deslizador
 de 72 h), servida por un Worker de Cloudflare con una API (`/api/pronostico`, `/api/boletines`). El motor corre en
 una PC siempre encendida, con un temporizador 4 veces al día, y publica el JSON en el Worker. El bot de Telegram
-espera su token (L74).
+que se planeó al inicio se reemplazó por avisos por SMS: cada mañana el Worker manda un SMS a los suscriptores
+que tienen peligro en su lugar o en su celda de 3 km. Los SMS salen por textbee (una app Android con un chip
+peruano); sin la clave de textbee el Worker usa un enviador simulado que registra cada mensaje
+(`cloudflare/src/sms.ts`).
 
 El modelo que va al usuario es **el mismo** que compite en Kaggle, alimentado con GFS actual. El GFS en vivo se usa
 solo en el producto; para entrenar se usó solo la data oficial.

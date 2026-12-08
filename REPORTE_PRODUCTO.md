@@ -8,10 +8,21 @@
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-Usamos un ensamble de 20 U-Net residuales con el mismo peso cada una. Cada red recibe el GFS de las horas t−2 a t+2 (HR, T, U y V) interpolado a la grilla de 3 km, el relieve y mapas estáticos aprendidos. También recibe la hora del día y el sesgo medio del GFS por hora y píxel. La red predice la corrección sobre "GFS + sesgo", normalizada por las constantes C de la métrica. La pérdida es el error cuadrático de cada variable dividido por C², y los pesos que se guardan son el promedio exponencial (EMA 0.999) de 40 épocas. Las 20 redes varían en ancho, semilla y en tres arreglos sugeridos por la literatura: una base termodinámica para HR y T, la diferencia de relieve entre el GFS y el WRF, y la estandarización en dos pasos de Météo-France. Después del ensamble hacemos dos pasos de posproceso:
+Hay dos versiones del modelo: la de los envíos finales de Kaggle y la que corre hoy en el producto. Las dos parten de la misma pieza base.
 
-1. A las 00 UTC, cuando el WRF se reinicia, el viento se promedia con un mapa lineal por píxel.
-2. La salida se proyecta sobre los 75 patrones principales de los campos WRF de entrenamiento (PCA), lo que suaviza el ruido sin perder detalle útil.
+**Pieza base: 20 U-Net residuales (ens20).** Cada red recibe el GFS de las horas t−2 a t+2 (HR, T, U y V) interpolado a la grilla de 3 km, el relieve y mapas estáticos aprendidos. También recibe la hora del día y el sesgo medio del GFS por hora y píxel. La red predice la corrección sobre "GFS + sesgo", normalizada por las constantes C de la métrica. La pérdida es el error cuadrático de cada variable dividido por C², y los pesos que se guardan son el promedio exponencial (EMA 0.999) de 40 épocas. Las 20 redes varían en ancho, semilla y en tres arreglos sugeridos por la literatura: una base termodinámica para HR y T, la diferencia de relieve entre el GFS y el WRF, y la estandarización en dos pasos de Météo-France.
+
+**Envíos finales de la competencia: C29u (limpio) y C29um2.** Combinan varias familias de modelos con pesos fijos:
+
+1. **Hueco de redes:** la mitad son 3 redes Da de doble grilla (una rama gruesa que ve todo el GFS de 17×13 y una rama fina a 3 km); la otra mitad es 0,5 · ens20 + 0,5 · el promedio de 6 U-Net extra. Las 3 Da y las 6 U-Net extra se entrenan con pérdida L1 la mayor parte de las épocas y luego con MSE, con todos los datos.
+2. **Zoo de ridges locales por hora:** regresiones ridge agrupadas por celda GFS, ajustadas por separado para cada hora evaluada con pesos gaussianos en la hora, más un miembro de régimen seco que da peso completo a los días desde el inicio de la estación seca (26 de mayo) y menos a los anteriores. Hay además un miembro LightGBM.
+3. **Rollout lineal desde las 00 UTC:** un modelo lineal sobre componentes principales que avanza hora a hora desde el campo de las 00 UTC; pesa 0,15 en HR y T, 0,10 en V y 0 en U.
+4. **Modelo de 00 UTC:** a las 00 UTC, cuando el WRF se reinicia, la salida se mezcla con una ridge por píxel entrenada solo con esas horas. La HR de las 00 UTC se reconstruye con una base física, sin el zoo.
+5. En viento, una compuerta por distancia pasa peso de las redes al zoo los días en que el GFS se aleja del clima de entrenamiento.
+
+C29um2 es C29u más un desplazamiento medio en HR (03 a 21 UTC) y en V. Sus dos constantes se ajustaron con sondeos del leaderboard público, así que C29u es el envío limpio y C29um2 el de mejor score público.
+
+**Motor del producto (`app/engine`).** El zoo completo solo tiene coeficientes para las 8 horas evaluadas, y el producto necesita 72 horas seguidas. Por eso el motor usa una versión más simple, la del envío C15a (0,51077 en el público): 0,60 · ens20 + 0,40 · una sola ridge del zoo (GLtau30, ajustada para todas las horas con armónicos de la hora y más peso en los últimos 30 días). A las 00 UTC se mezcla con el mismo modelo de 00 UTC. En validación, esta mezcla queda en 0,48797 en junio (C15a: 0,49308) y 0,44220 en mayo (C15a: 0,44189) (`app/engine/brecha_c15a.json`).
 
 Validamos con cortes temporales que imitan la distancia entre el entrenamiento y el test:
 
@@ -22,16 +33,13 @@ Cada idea nueva solo entró si mejoraba en los dos meses.
 
 | | |
 |---|---|
-| Arquitectura | Ensamble de 20 U-Net residuales sobre GFS + sesgo, con un ajuste lineal del viento a las 00 UTC y una proyección PCA (k = 75) |
-| Parámetros / tamaño de los pesos | 146,5 millones en total (de 4,6 a 8,2 millones por red); 285 MB en fp16 |
-| Score en el leaderboard público | 0,49673 (envío C10) |
-| Score en tu validación local | 0,4764 en junio y 0,4187 en mayo (métrica oficial, horas evaluadas) |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | Unos 15 s con 2 GPU T4 de Kaggle (los 33 días del test toman 507 s); unos 2 min en el CPU de una laptop |
+| Arquitectura | Envíos finales: mezcla de redes (20 U-Net + 6 U-Net L1→MSE + 3 redes Da de doble grilla), zoo de ridges locales por hora con miembro de régimen seco, LightGBM, rollout lineal desde las 00 UTC y modelo de 00 UTC. Producto: 0,60 · 20 U-Net + 0,40 · ridge GLtau30 + modelo de 00 UTC |
+| Parámetros de las redes | Envíos finales: 222,2 millones (20 U-Net 146,5 M, de 4,6 a 8,2 M por red; 6 U-Net de 8,2 M; 3 Da de 8,8 M). Producto: 146,5 millones (solo las 20 U-Net), 285 MB en fp16 |
+| Score en el leaderboard público | C29u 0,51510 (limpio) y C29um2 0,51575 (con desplazamiento medio ajustado en el público) |
+| Score en tu validación local | C29u: 0,4999 en junio y 0,4514 en mayo (métrica oficial, horas evaluadas). Producto: 0,4880 en junio y 0,4422 en mayo |
+| Tiempo de inferencia y hardware | Producto: 72 h de pronóstico en unos 2 min 40 s en un CPU de 4 núcleos sin GPU (153 s de modelo). Envíos: el notebook rehízo C28l (la versión previa a C29u) en 40 min en un kernel CPU de Kaggle para los 33 días del test |
 
-El notebook `train/submission_notebook.ipynb` reproduce el envío de dos formas:
-
-- **Modo predecir:** usa los pesos del dataset privado de Kaggle `bh-weights`.
-- **Modo entrenar:** reentrena las 20 redes en unos 68 min con 2 GPU T4, con semillas fijas.
+El notebook `train/submission_notebook.ipynb` reproduce los envíos con un parámetro `TARGET`, usando pesos guardados en datasets privados de Kaggle. Se verificó hasta C28l y C28lm2 en kernels privados de Kaggle; los targets C29u y C29um2 se están agregando con la misma receta (`train/exp/t92/t92_build.py`).
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
@@ -68,7 +76,7 @@ El contexto lo hace urgente. En Áncash hubo 224 incendios forestales hasta el 2
 El flujo de punta a punta, cada día:
 
 1. Descargamos el pronóstico GFS actual de Open-Meteo para la zona: las mismas 4 variables y la misma fuente que la competencia.
-2. Lo pasamos por los **mismos pesos** del envío de Kaggle. Salen mapas horarios de 3 km de HR, T, U y V para 72 h.
+2. Lo pasamos por el motor del producto (sección 1): las **mismas 20 U-Net** de la competencia, la ridge GLtau30 y el modelo de 00 UTC. Salen mapas horarios de 3 km de HR, T, U y V para 72 h.
 3. En cada celda y hora llevamos T, HR y el viento (√(U² + V²)) a cuatro niveles (0 sin aviso, 1 Moderado, 2 Alto, 3 Extremo) con estos umbrales, los que usa hoy la versión publicada:
 
    | Peligro | Nivel 1 · Moderado | Nivel 2 · Alto | Nivel 3 · Extremo |
