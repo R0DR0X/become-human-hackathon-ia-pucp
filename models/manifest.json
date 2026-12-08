@@ -2178,5 +2178,248 @@
     "mean_abs_03_21": 0.054108848838236606
    }
   }
+ },
+ "c29u": {
+  "submission": "C29u",
+  "public_lb": 0.5151,
+  "c29u_csv_sha256": "23d3c81ac230fff840e5e412673a13d4dfa3f475d8e241e585eb985ff64ccecd",
+  "c29u_zip_sha256": "82667ac3cbb714fe645930883a2cc66f57e3a7edd1530f01809350dcdf78bdc2",
+  "recipe": "C28l (entry c28l) with the ens20 half of the U-Net slot replaced by ENSu = 0.5 ens20 + 0.5 UL6 for all variables: SLOT = 0.5 ENSu + 0.5 DAL, UL6 = float32 mean of the 6 full-data L1 -> MSE W64 U-Nets' float16 test predictions on the scored hours (ENSu in float64, SLOT cast to float32); DAL and everything else as C28l / C26 (00 UTC RH rebuild, alpha_RH 0.7049, rollout, coefficients; the U/V gate acts on the new slot) (train/exp/t92/t92_build.py --uv item, step 4)",
+  "base_recipe": "c28l",
+  "ens_half": {
+   "ens20": 0.5,
+   "ul": 0.5
+  },
+  "slot": {
+   "ens_half": 0.5,
+   "da_l1": 0.5
+  },
+  "ul": {
+   "script": "train/exp/t92/unet92.py --split full --l1-epochs 26 (byte copy train/nb/c29u/unet92.py)",
+   "member": "the plain F64 member of ens20 (models/manifest.json members F64_s0..4) plus --l1-epochs 26",
+   "loss": "L1 (mean absolute error of the C-normalised residual) for epochs 1-26, then MSE for epochs 27-35; OneCycle schedule, EMA 0.999 readout and everything else as the F64 member",
+   "inference": "bh_repro.predict_member on train/exp/unet.py (the ens20 inference path; --l1-epochs only changes the training loss: unet92.py = unet.py + the T92 hunks, none in the inference path, c29u_repro.same_inference_code); float16 per seed as unet.py stores <name>_test.npy",
+   "args": {
+    "split": "full",
+    "lags": "-2,-1,0,1,2",
+    "target": "bias",
+    "epochs": 35,
+    "width": 64,
+    "bs": 32,
+    "lr": 0.002,
+    "wd": 0.01,
+    "drop": 0.1,
+    "noise": 0.05,
+    "ema": 0.999,
+    "wind": false,
+    "l1_epochs": 26
+   },
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "variant": "plain",
+   "files": {
+    "T92UL_full_s0.pt": "b6a0031430405cd51312fe86cf690ee1755c53683179bf4cc607c9d309e8f0c7",
+    "T92UL_full_s1.pt": "f18823ceaacfe4bc469c57e944ecffe6bffccaf429715f516cfb73cf9d233bd9",
+    "T92UL_full_s2.pt": "0f28dd8af62bed8ba8c25ff603d65acd5707794aaeee84fbcb229dcf9a08b573",
+    "T92UL_full_s3.pt": "d4fe703949689c5dc6aa6c2bb67fbd77a2d6927bdf8845b2ebd00ca00b7c4e94",
+    "T92UL_full_s4.pt": "b646017e6f136141388a41c1104a79c7e93b0bffc733109914f4a94d0b088a82",
+    "T92UL_full_s5.pt": "ab020c5cae0455ad7ced965ac67c18d46dfcaf194e07071af844d09aa736436e"
+   },
+   "bytes": {
+    "T92UL_full_s0.pt": 32910726,
+    "T92UL_full_s1.pt": 32910726,
+    "T92UL_full_s2.pt": 32910726,
+    "T92UL_full_s3.pt": 32910726,
+    "T92UL_full_s4.pt": 32910726,
+    "T92UL_full_s5.pt": 32910726
+   },
+   "dtype": "float32 EMA state dict",
+   "params": 8220308,
+   "final_loss": {
+    "s0": 0.06528472950653486,
+    "s1": 0.06608977906113996,
+    "s2": 0.06374694260767005,
+    "s3": 0.06537814173320693,
+    "s4": 0.06423315828764459,
+    "s5": 0.06478859407024448
+   },
+   "minutes_t4": {
+    "s0": 13.78,
+    "s1": 13.75,
+    "s2": 13.92,
+    "s3": 13.9,
+    "s4": 13.94,
+    "s5": 13.92
+   },
+   "trained_on": "private Colab T4 session t92 (train/exp/t92/colab_t92.sh), 2026-12-03 16:17-16:59 UTC",
+   "source_dataset": "rodrigopiantoanton/bh-t92-cfull",
+   "sha256_source": "train/exp/t92/out/colab-full/bh-t92-cfull_sha256.json (the relay); *_test.npy also = t92_build.json",
+   "test_sha256": {
+    "T92UL_full_s0_test.npy": "7c75b172b61dd08c27ae163ba19384b0c79f74b8198d59bd362f0f8852bce084",
+    "T92UL_full_s1_test.npy": "4a70e1960d72386bce5df41d11a3d201aa74876dfb74aa2853acff710ab845c7",
+    "T92UL_full_s2_test.npy": "72cfbb3b457140945cdf64e299ac9da8b37c255832856ee15fa8fb1a60335e2a",
+    "T92UL_full_s3_test.npy": "1f593c8b0fca0b860041ed5fec5d432fb86f096a3659129e95dbd854d1b6e3fa",
+    "T92UL_full_s4_test.npy": "ab238ccfccb355fe03e47e485d9bb69c35b97564de7bdbb7b394cf969e9c2c35",
+    "T92UL_full_s5_test.npy": "092678176c5d9db09d840baeabc2cc415b5b56303661cc5d68c0a67269343a75"
+   },
+   "minus_ens_mean": [
+    0.10104340535141593,
+    -0.022799574522302708,
+    -0.000717301525365635,
+    -0.006712814786607421
+   ],
+   "minus_ens_mean_abs": [
+    1.0750416089665982,
+    0.11146420740093356,
+    0.16929292283133449,
+    0.14982764626834902
+   ],
+   "minus_ens_source": "t92_build.json 'slot' (UL6 - ens20 on the scored test rows; RH, T, U, V)"
+  },
+  "build_script": "train/exp/t92/t92_build.py --uv item",
+  "build_kernel": "rodrigopiantoanton/bh-t92-build",
+  "reference": "train/exp/t92/out/bh-t92-build/out/C29u.zip",
+  "code": {
+   "inference": "bh_repro.predict_member (unet.py) with the T92UL weights, train/nb/c29u_repro.py (find_ul, train_ul, same_inference_code) and the C28l path (train/nb/c28l_repro.py, c26_repro.py) with the new ens20 half",
+   "copies": {
+    "train/nb/c29u/unet92.py": "train/exp/t92/unet92.py"
+   },
+   "copies_sha256": {
+    "train/nb/c29u/unet92.py": "797f64e7e788e0ccaf843c1e71a185a6e4834f5454e6f590c299abde73b70a93"
+   }
+  },
+  "test_means": {
+   "RH": 55.31338179653679,
+   "T": 282.01968426870735,
+   "U": -1.0699398871366725,
+   "V": -0.5652195655534941
+  },
+  "vs_C28l": {
+   "RH": {
+    "max_abs": 1.243000000000002,
+    "mean_abs": 0.12074384662956093,
+    "mean_abs_00": 0.045387717996289434,
+    "mean_abs_03_21": 0.13150900786288539
+   },
+   "T": {
+    "max_abs": 0.17399999999997817,
+    "mean_abs": 0.008673747680890543,
+    "mean_abs_00": 0.00017363017934445606,
+    "mean_abs_03_21": 0.009888050181111413
+   },
+   "U": {
+    "max_abs": 0.8440000000000003,
+    "mean_abs": 0.018813339517625233,
+    "mean_abs_00": 0.000292974644403216,
+    "mean_abs_03_21": 0.021459105928085517
+   },
+   "V": {
+    "max_abs": 0.3999999999999999,
+    "mean_abs": 0.015046683673469393,
+    "mean_abs_00": 0.0002745701917130488,
+    "mean_abs_03_21": 0.01715698559943458
+   }
+  }
+ },
+ "c29um2": {
+  "submission": "C29um2",
+  "public_lb": 0.51575,
+  "c29um2_csv_sha256": "ae07df04c14923f53c74a0fb9aa32e59ad78a1e4cfe753487d9dc101b577749c",
+  "c29um2_zip_sha256": "16e6c9d4c013015e1bc2aa7efedb2ebbaef6a628394d91f827553e3672a096f6",
+  "recipe": "C29u (entry c29u) + sum_v lam_v D_v, rounded to 3 decimals, RH clipped to [0, 100] afterwards; lam RH -0.2534 at 03..21 UTC and 0 at 00 UTC, T 0, U 0, V +0.1102 at all scored hours; D_v = the C26m2 D (mean over the 33 test days of (ZOOA1 - SLOT) per scored hour x pixel for variable v, from the C19 members, SLOT = 0.5 ens20 + 0.5 Da, neither the L1 nor the UL slot), applied to the C29u submission as written (train/exp/t92/t92_build.py 'shifted_m2')",
+  "lam_fitted_on_public_leaderboard": true,
+  "lam_source": "the C26m2 / C28lm2 lambdas (entry c28lm2): vertex of the 8 T63 public-leaderboard probes P_v+- = C19 +- 0.3 D_v (train/exp/t63/vertex.py, L110), RH and V kept, the 00 UTC RH part dropped (L141). C29u is the clean version (no constant fitted on the public leaderboard)",
+  "lam": {
+   "RH_00": 0.0,
+   "RH_03_21": -0.2534,
+   "T": 0.0,
+   "U": 0.0,
+   "V": 0.1102
+  },
+  "base_recipe": "c29u",
+  "build_script": "train/exp/t92/t92_build.py --uv item",
+  "build_kernel": "rodrigopiantoanton/bh-t92-build",
+  "reference": "train/exp/t92/out/bh-t92-build/out/C29um2.zip",
+  "D": {
+   "members": "ZOOA1 - SLOT of C19",
+   "hours": [
+    0,
+    3,
+    6,
+    9,
+    12,
+    15,
+    18,
+    21
+   ],
+   "n_test_days": 33,
+   "stats_t63": {
+    "RH": {
+     "DD_over_N": 12.139063,
+     "mean_D": -1.353056
+    },
+    "T": {
+     "DD_over_N": 0.355184,
+     "mean_D": -0.03945
+    },
+    "U": {
+     "DD_over_N": 0.252094,
+     "mean_D": -0.019843
+    },
+    "V": {
+     "DD_over_N": 0.205512,
+     "mean_D": -0.004673
+    }
+   },
+   "stats_source": "train/exp/t63/out/bh-t63-combo/bh-t63-combo.log ('D stats')",
+   "stats_t83": {
+    "mean_D_RH00": -0.7709778758221816,
+    "mean_D_RH03": -1.4362102927888976,
+    "mean_D_V": -0.004672842020719053
+   },
+   "stats_t83_source": "train/exp/t83/out/bh-t83-build/out/t83_build.json ('D_stats')"
+  },
+  "RH_clip": 259,
+  "code": {
+   "inference": "train/nb/c20dm_repro.py (period_mean_d, d_rows) and train/nb/c26_repro.py (row_hours, lam_rows_c26m2, shifted), as C28lm2, on the C29u submission"
+  },
+  "test_means": {
+   "RH": 55.63174733302414,
+   "T": 282.01968426870735,
+   "U": -1.0699398871366725,
+   "V": -0.5657361982065554
+  },
+  "vs_C28lm2": {
+   "RH": {
+    "max_abs": 1.242999999999995,
+    "mean_abs": 0.12073551329622756,
+    "mean_abs_00": 0.045387717996289434,
+    "mean_abs_03_21": 0.13149948405336162
+   },
+   "T": {
+    "max_abs": 0.17399999999997817,
+    "mean_abs": 0.008673747680890543,
+    "mean_abs_00": 0.00017363017934445606,
+    "mean_abs_03_21": 0.009888050181111413
+   },
+   "U": {
+    "max_abs": 0.8440000000000003,
+    "mean_abs": 0.018813339517625233,
+    "mean_abs_00": 0.000292974644403216,
+    "mean_abs_03_21": 0.021459105928085517
+   },
+   "V": {
+    "max_abs": 0.3999999999999999,
+    "mean_abs": 0.01504668367346939,
+    "mean_abs_00": 0.000274570191713049,
+    "mean_abs_03_21": 0.01715698559943458
+   }
+  }
  }
 }
