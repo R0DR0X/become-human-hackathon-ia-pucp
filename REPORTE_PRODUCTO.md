@@ -1,6 +1,6 @@
 # Reporte del producto · BECOME HUMAN
 
-**Integrantes:** [PENDIENTE: nombres del equipo]
+**Integrantes:** Rodrigo Pianto, Tania Usca
 **Producto:** Nina Alerta, web responsive con avisos por SMS: https://nina-alerta.rodrigopianto2005.workers.dev
 **Video pitch:** [PENDIENTE: link al video]
 

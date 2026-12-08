@@ -6,7 +6,7 @@ convierte en niveles con una acción concreta.
 
 - **En vivo:** https://nina-alerta.rodrigopianto2005.workers.dev (productor) ·
   https://nina-alerta.rodrigopianto2005.workers.dev/autoridad/ (autoridades)
-- **Integrantes:** [PENDIENTE: nombres del equipo]
+- **Integrantes:** Rodrigo Pianto, Tania Usca
 - **Video pitch:** [PENDIENTE: link al video]
 - **Reporte:** [`REPORTE_PRODUCTO.md`](REPORTE_PRODUCTO.md)
 
