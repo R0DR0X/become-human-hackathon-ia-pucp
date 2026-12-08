@@ -75,7 +75,8 @@ function fueraDeCobertura(lat, lon) {
   mensaje("ubicacion-msg", `Tu ubicación está fuera de la zona que cubrimos (Callejón de Huaylas y Conchucos, Áncash)` +
     (cerca ? `; el lugar más cercano es ${cerca.lugar.nombre}, a ${Math.round(cerca.km)} km` : "") +
     ". Elige un lugar de la lista.", "alerta");
-  $("buscar").focus();
+  // Sin foco en el buscador: en el teléfono abriría el teclado y taparía este mensaje.
+  $("ubicacion-msg").scrollIntoView({ block: "nearest" });
 }
 
 function usarUbicacion() {
@@ -269,7 +270,8 @@ function mostrarError(e) {
 async function iniciar() {
   $("form-sms").addEventListener("submit", suscribirSms);
   let r;
-  try { r = await cargar(); } catch (e) { mostrarError(e); return; }
+  try { r = await cargar(); } catch (e) { mensaje("ubicacion-msg", ""); mostrarError(e); return; }
+  mensaje("ubicacion-msg", "");
   estado.pron = r.datos;
   estado.origen = r.origen;
 
@@ -289,7 +291,8 @@ async function iniciar() {
   $("cambiar").addEventListener("click", () => {
     document.body.classList.add("cambiando");
     $("donde").scrollIntoView({ block: "start" });
-    buscar.focus({ preventScroll: true });
+    // Foco en la pregunta (no en el buscador): en el teléfono no se abre el teclado y se ven las dos opciones.
+    $("donde-t").focus({ preventScroll: true });
   });
   pintarLista();
   const sel = seleccionInicial();

@@ -9,7 +9,7 @@ header.top { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; pad
 .brand .marca { font: 600 24px/1 var(--serif); }
 .brand .zona { color: var(--muted); font-size: 15px; margin-left: 6px; }
 .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; }
-.seg a { padding: 8px 16px; border-radius: 999px; color: var(--line); font-weight: 600; text-decoration: none; min-height: 38px; display: inline-flex; align-items: center; }
+.seg a { padding: 8px 16px; border-radius: 999px; color: var(--line); font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .seg a[aria-current="page"] { background: var(--line); color: #fff; }
 .fresh { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; text-align: right; }
 .fresh b { color: var(--ink); }
@@ -47,6 +47,7 @@ legend { padding: 0; }
 #mapa { position: absolute; inset: 6px 20px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--cream); z-index: 0; }
 .capa-peligro { image-rendering: pixelated; image-rendering: crisp-edges; }
 .leaflet-container { font: 14px/1.4 var(--font); }
+.leaflet-touch .leaflet-bar a { min-height: 44px; width: 44px; height: 44px; line-height: 44px; font-size: 24px; }
 .leyenda-mapa { background: rgba(251, 244, 226, .95); padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--line); display: grid; gap: 3px; font-size: 13px; color: var(--ink); }
 .leyenda-mapa span { display: flex; align-items: center; gap: 6px; }
 .leyenda-mapa i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }
@@ -62,7 +63,7 @@ legend { padding: 0; }
 .tmax { position: relative; margin: 0 9px; }
 .tmax .strip { height: 12px; border-width: 1.5px; border-radius: 3px; }
 .cursor { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); pointer-events: none; }
-.timebar input { display: block; width: 100%; margin: 6px 0 2px; accent-color: var(--line); min-height: 28px; cursor: pointer; }
+.timebar input { display: block; width: 100%; margin: 0; accent-color: var(--line); min-height: 44px; cursor: pointer; }
 #tdias .axis { margin: 0 9px; }
 
 /* lateral */
@@ -78,7 +79,7 @@ th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; p
 td, tbody th { padding: 6px; border-bottom: 1px solid rgba(165, 54, 31, .25); vertical-align: top; text-align: left; font-size: 14px; color: var(--ink); }
 tbody th { font-weight: 400; }
 tbody tr.sel > * { background: var(--cream); }
-.nombre { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; min-height: 24px; text-decoration: underline; text-decoration-color: rgba(165, 54, 31, .35); text-underline-offset: 3px; }
+.nombre { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; min-height: 44px; min-width: 44px; text-decoration: underline; text-decoration-color: rgba(165, 54, 31, .35); text-underline-offset: 3px; }
 .nombre[aria-pressed="true"] { text-decoration-color: var(--line); }
 .act { display: block; color: var(--muted); font-size: 12.5px; }
 td .lv { font-size: 13px; }

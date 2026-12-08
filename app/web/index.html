@@ -22,13 +22,13 @@
 
   <main>
     <section class="donde" id="donde" aria-labelledby="donde-t">
-      <h1 id="donde-t">¿Dónde estás?</h1>
+      <h1 id="donde-t" tabindex="-1">¿Dónde estás?</h1>
       <button type="button" class="btn grande" id="usar-ubicacion" disabled>
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.6" fill="currentColor"/></svg>
         Usar mi ubicación
       </button>
       <p class="razon" id="razon">Así buscamos tu zona de 3 km. Tu ubicación no sale de tu teléfono.</p>
-      <p class="mensaje" id="ubicacion-msg" role="status" hidden></p>
+      <p class="mensaje" id="ubicacion-msg" role="status">Cargando el pronóstico…</p>
 
       <div class="elegir">
         <label for="buscar">O busca tu lugar</label>

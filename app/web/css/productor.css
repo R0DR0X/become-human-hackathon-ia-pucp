@@ -7,10 +7,11 @@ body { font-size: 19px; line-height: 1.45; background: var(--paper); }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0 12px; }
 .marca { margin: 0; font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--line); }
 .marca span { color: var(--muted); font-weight: 400; font-size: 18px; }
-.enlace-mapa { font-size: 16px; font-weight: 600; padding: 10px 0; }
+.enlace-mapa { font-size: 16px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 
 h1, h2, h3 { line-height: 1.2; color: var(--ink); }
 h1 { font-size: 32px; margin: 8px 0 14px; }
+h1:focus { outline: none; }
 h2 { font-size: 26px; margin: 0; }
 h3 { font-size: 22px; margin: 22px 0 10px; }
 
@@ -82,6 +83,8 @@ input[type="search"], input[type="tel"] { width: 100%; min-height: 54px; font: i
 .consent { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0 8px; font-size: 17px; cursor: pointer; }
 .consent input { flex: none; width: 28px; height: 28px; margin: 2px 0 0; accent-color: var(--ink); }
 .nota { margin: 6px 0 12px; color: var(--muted); font-size: 17px; }
+/* sin lugar elegido, el único botón principal es "Usar mi ubicación": el formulario aparece después */
+body:not(.con-lugar) #form-sms > :not(#sms-lugar) { display: none; }
 .baja { margin: 14px 0 0; font-size: 17px; }
 
 .pie { margin-top: 30px; color: var(--muted); font-size: 15px; }
