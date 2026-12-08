@@ -17,7 +17,7 @@ Branch: `feat/nina-alerta-sms`. Model work continues in `odd/tasks/model-iterati
 | N2 | S1,S2 | SMS subscription and sending: POST /api/suscribir (phone +51 9XXXXXXXX, place or lat/lon, explicit consent, timestamp), POST /api/baja, KV `sms:<phone>`; textbee sender behind an interface with a simulated provider when secrets are absent; cron sends ≤ 160-300-char SMS bulletins per subscriber's place/cell; tests | delegated writer | dbb6587 |
 | N3 | S1,S3 | Producer view: "Usar mi ubicación" (Geolocation with reason text) → nearest grid cell, fallback place list with search, out-of-coverage message; one card per hazard with color + icon + word + one action; large text, single column, mobile first; SMS sign-up form | delegated writer | 7436b8d |
 | N4 | S1,S3 | Authority view: Leaflet (vendored in app/web/vendor) + OpenStreetMap tiles with attribution, 3 km hazard grid overlay, hour slider, places, ranking; responsive | delegated writer | c7bce32 |
-| N5 | S1 | Docs: REPORTE_PRODUCTO.md and README updated to what ships (4 hazards, SMS, live URL), refreshed backup JSON, deploy | delegated writer + parent deploy | |
+| N5 | S1 | Docs: REPORTE_PRODUCTO.md and README updated to what ships (4 hazards, SMS, live URL), refreshed backup JSON, deploy | delegated writer + parent deploy | 8bcf27b (deploy pending, parent) |
 
 ## Log
 
