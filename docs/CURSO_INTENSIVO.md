@@ -734,8 +734,9 @@ GFS en vivo (Open-Meteo, caché 3 h) → 20 U-Nets + ridge GLtau30 + modelo de 0
 de 72 h), servida por un Worker de Cloudflare con una API (`/api/pronostico`, `/api/boletines`). El motor corre en
 una PC siempre encendida, con un temporizador 4 veces al día, y publica el JSON en el Worker. El bot de Telegram
 que se planeó al inicio se reemplazó por avisos por SMS: cada mañana el Worker manda un SMS a los suscriptores
-que tienen peligro en su lugar o en su celda de 3 km. Los SMS salen por textbee (una app Android con un chip
-peruano); sin la clave de textbee el Worker usa un enviador simulado que registra cada mensaje
+que tienen peligro en su lugar o en su celda de 3 km. Los SMS salen por Twilio (no necesita celular) o por SMSGate
+(gratis, con un celular Android con chip peruano), con textbee como alternativa; sin credenciales de ningún
+proveedor el Worker usa un enviador simulado que registra cada mensaje
 (`cloudflare/src/sms.ts`).
 
 El modelo que va al usuario es **el mismo** que compite en Kaggle, alimentado con GFS actual. El GFS en vivo se usa

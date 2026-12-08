@@ -70,7 +70,7 @@ Nombre tentativo: **Nina Alerta** (*nina* = fuego en quechua; confirmar con un h
   3. Alertas de helada y viento fuerte por banda de altitud.
   4. Cruce con focos de NASA FIRMS: si hay un foco en zona de peligro alto, alerta urgente con hacia dónde lo empuja el viento.
   5. Boletín diario redactado por un LLM a partir de números por distrito (plantilla fija, cifras en el texto).
-  6. Canales: SMS a los suscriptores (suscripción por lugar o por celda de 3 km), correo diario; WhatsApp como extra. En el producto se implementó el SMS con textbee (una app Android con un chip peruano); el bot de Telegram planteado al inicio se descartó.
+  6. Canales: SMS a los suscriptores (suscripción por lugar o por celda de 3 km), correo diario; WhatsApp como extra. En el producto se implementó el SMS con Twilio (sin celular) o SMSGate (gratis, con un celular Android con chip peruano), con textbee como alternativa; el bot de Telegram planteado al inicio se descartó.
 - Validación para el pitch: correr los índices sobre los incendios de sep–oct 2026 (Llanganuco, Masin, Huasta). Usar "lo marcamos rojo 36 h antes" **solo si los datos lo muestran**.
 
 ### Alcance: alerta multiamenaza (pedido del equipo, 26 nov)

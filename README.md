@@ -29,8 +29,11 @@ train/        notebook reproducible del modelo (submission_notebook.ipynb)
 models/       manifiesto de los pesos
 ```
 
-SMS: por [textbee](https://github.com/textbee/textbee) (app Android + chip peruano) si el Worker tiene el secreto
-`TEXTBEE_API_KEY`; sin él, un enviador simulado registra cada SMS en KV y la demo funciona igual. Detalles en
+SMS: el Worker elige el proveedor según los secretos que tenga: [Twilio](https://www.twilio.com/docs/messaging)
+(no necesita celular; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`),
+[SMSGate](https://docs.sms-gate.app/) (gratis y de código abierto, con un celular Android con chip; `SMSGATE_USER`,
+`SMSGATE_PASSWORD`) o, como alternativa, [textbee](https://github.com/textbee/textbee) (`TEXTBEE_API_KEY`). Sin
+ninguno, un enviador simulado registra cada SMS en KV y la demo funciona igual. Detalles en
 [`cloudflare/README.md`](cloudflare/README.md).
 
 ## Probar y desplegar
@@ -46,7 +49,7 @@ cd cloudflare && cp .dev.vars.example .dev.vars && npx wrangler dev
 
 # Desplegar (cuenta de Cloudflare con los KV creados; ver cloudflare/README.md, "Desplegar")
 cd cloudflare && npx wrangler secret put PUBLISH_TOKEN
-npx wrangler secret put TEXTBEE_API_KEY              # opcional: sin él los SMS se simulan
+npx wrangler secret put TWILIO_ACCOUNT_SID           # opcional (también TWILIO_AUTH_TOKEN y TWILIO_FROM): sin proveedor los SMS se simulan
 npx wrangler deploy
 .venv/bin/python -m app.engine publicar              # el motor publica el pronóstico (ver app/engine/README.md)
 ```
