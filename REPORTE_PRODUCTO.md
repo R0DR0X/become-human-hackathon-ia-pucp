@@ -37,9 +37,9 @@ Cada idea nueva solo entró si mejoraba en los dos meses.
 | Parámetros de las redes | Envíos finales: 222,2 millones (20 U-Net 146,5 M, de 4,6 a 8,2 M por red; 6 U-Net de 8,2 M; 3 Da de 8,8 M). Producto: 146,5 millones (solo las 20 U-Net), 285 MB en fp16 |
 | Score en el leaderboard público | C29u 0,51510 (limpio) y C29um2 0,51575 (con desplazamiento medio ajustado en el público) |
 | Score en tu validación local | C29u: 0,4999 en junio y 0,4514 en mayo (métrica oficial, horas evaluadas). Producto: 0,4880 en junio y 0,4422 en mayo |
-| Tiempo de inferencia y hardware | Producto: 72 h de pronóstico en unos 2 min 40 s en un CPU de 4 núcleos sin GPU (153 s de modelo). Envíos: el notebook rehízo C28l (la versión previa a C29u) en 40 min en un kernel CPU de Kaggle para los 33 días del test |
+| Tiempo de inferencia y hardware | Producto: 72 h de pronóstico en unos 2 min 40 s en un CPU de 4 núcleos sin GPU (153 s de modelo). Envíos: el notebook rehace C29u y C29um2 en unos 45 min en un kernel CPU de Kaggle para los 33 días del test |
 
-El notebook `train/submission_notebook.ipynb` reproduce los envíos con un parámetro `TARGET`, usando pesos guardados en datasets privados de Kaggle. Se verificó hasta C28l y C28lm2 en kernels privados de Kaggle; los targets C29u y C29um2 se están agregando con la misma receta (`train/exp/t92/t92_build.py`).
+El notebook `train/submission_notebook.ipynb` reproduce los envíos con un parámetro `TARGET`, usando pesos guardados en datasets privados de Kaggle. Se verificó en kernels privados de Kaggle que reproduce los envíos finales C29u y C29um2: mismas 646 800 filas, diferencia máxima 0,014 en T y diferencia media menor que 6·10⁻⁶.
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
