@@ -20,7 +20,8 @@ js/resumen.js          lógica pura: peor aviso, titulares, ventana de quema, re
 js/tiempo.js           horas locales de Perú leídas como texto (no depende de la zona del navegador)
 js/ui.js               nodos compartidos (puntos de nivel, franja de 72 h, eje de días, aviso de datos)
 img/                   ilustración 4 tintas, grano de papel 96 px, ícono
-data/                  muestra real (28/11/2026) de salidas/pronostico.json y boletines.json: respaldo y tests
+data/                  último pronóstico publicado (07/12/2026, de /api/pronostico y /api/boletines): respaldo sin conexión
+tests/fixtures/        muestra fija del 28/11/2026 para las pruebas
 tests/                 node --test app/web/tests/*.test.js
 ```
 

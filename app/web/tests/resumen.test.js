@@ -7,7 +7,7 @@ import {
 } from "../js/resumen.js";
 import { fechaPeru, diaRelativo, etiquetaHora, emitidoLocal } from "../js/tiempo.js";
 
-const muestra = JSON.parse(readFileSync(new URL("../data/pronostico.json", import.meta.url), "utf8"));
+const muestra = JSON.parse(readFileSync(new URL("./fixtures/pronostico-2026-11-28.json", import.meta.url), "utf8"));
 const HORAS = muestra.horas_local; // 2026-11-28T14:00-05:00 … 72 h
 const HOY = "2026-11-28";
 

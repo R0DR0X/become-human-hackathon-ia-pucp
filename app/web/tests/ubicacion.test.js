@@ -6,7 +6,7 @@ import {
   celdaMasCercana, lugarMasCercano, nivelesCelda, indiceAhora, periodos, tarjetas, normalizarTelefono, normalizarBusqueda,
 } from "../js/ubicacion.js";
 
-const muestra = JSON.parse(readFileSync(new URL("../data/pronostico.json", import.meta.url), "utf8"));
+const muestra = JSON.parse(readFileSync(new URL("./fixtures/pronostico-2026-11-28.json", import.meta.url), "utf8"));
 
 test("celdaMasCercana: cada lugar cae en su fila/columna; fuera de la grilla → null", () => {
   for (const l of muestra.lugares) {

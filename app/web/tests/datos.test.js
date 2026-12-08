@@ -1,4 +1,4 @@
-// Pruebas del decodificador de grillas (zlib + base64) contra la muestra real de data/pronostico.json.
+// Pruebas del decodificador de grillas (zlib + base64) contra la muestra real del 28/11/2026 (tests/fixtures).
 // Correr desde la raíz del repo: node --test app/web/tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import {
   decodificarArreglo, puedeDescomprimir, valorCelda, validarPronostico, cargarJson, SinDescompresion,
 } from "../js/datos.js";
 
-const muestra = JSON.parse(readFileSync(new URL("../data/pronostico.json", import.meta.url), "utf8"));
+const muestra = JSON.parse(readFileSync(new URL("./fixtures/pronostico-2026-11-28.json", import.meta.url), "utf8"));
 
 function codificar(typed, dtype, forma, extra = {}) {
   const bytes = Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength);
