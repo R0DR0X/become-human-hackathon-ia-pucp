@@ -1,0 +1,28 @@
+# Nina Alerta · motor de pronóstico (plantilla de servicio de usuario de systemd; NO instalado ni habilitado).
+# Corre el pronóstico con el GFS más reciente y, solo si salió bien, lo publica en el Worker.
+# Instalación: app/engine/README.md, sección "Corrida automática (systemd)". Lo dispara nina-alerta.timer.
+# Supone el repositorio en ~/become-human-hackathon-ia-pucp con su .venv; si está en otra carpeta, cambia
+# WorkingDirectory y las dos rutas de ExecStart.
+[Unit]
+Description=Nina Alerta: pronóstico de peligros a 3 km y publicación en el Worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/become-human-hackathon-ia-pucp
+# NINA_PUBLISH_TOKEN y NINA_WORKER_URL (chmod 600; ver nina-alerta.env.example). Nunca dentro del repositorio.
+EnvironmentFile=%h/.config/nina-alerta/nina-alerta.env
+Environment=PYTHONUNBUFFERED=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+# Los ExecStart de un oneshot corren en orden; si `pronostico` falla, `publicar` no corre (se queda la última
+# publicación buena en el Worker).
+ExecStart=%h/become-human-hackathon-ia-pucp/.venv/bin/python -m app.engine pronostico --hilos 2
+ExecStart=%h/become-human-hackathon-ia-pucp/.venv/bin/python -m app.engine publicar
+# Límites: la PC es compartida (earlyoom, ~15 GiB). Corrida real: ~3 min y 0.7 GB de pico.
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+CPUQuota=200%
+MemoryHigh=2500M
+MemoryMax=3G
+TimeoutStartSec=40min

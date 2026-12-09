@@ -1,0 +1,3 @@
+# T8: 2 full-data ConvLSTM members, CL_v1 configuration (clstm 32, short sequence -2..2), 2 seeds
+--name FCL_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32 --split full --seed 40
+--name FCL_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32 --split full --seed 41

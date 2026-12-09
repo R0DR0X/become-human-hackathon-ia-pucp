@@ -1,0 +1,5 @@
+# WRF-run context (daily 00 UTC restart discovered in the data): init-time GFS + mean GFS since init + lead time; both folds, 2 seeds on June
+--name RC_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --runctx
+--name RC_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --runctx --split VM
+--name RC_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --runctx --seed 1
+--name RC_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --runctx --split VM --seed 1

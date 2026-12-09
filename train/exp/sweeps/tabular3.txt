@@ -1,0 +1,5 @@
+# Tabular 3: recency (bias from recent days, upweight recent), refit on all days
+--name lgbmx_b30_v1 --model lgbm --split V1 --max-rows 2000000 --extra --bias-days 30
+--name lgbmx_b30w3_v1 --model lgbm --split V1 --max-rows 2000000 --extra --bias-days 30 --recent-days 30 --recent-weight 3
+--name lgbmx_refit_full --model lgbm --split full --max-rows 2000000 --extra --refit
+--name lgbmx_b30w3_refit_full --model lgbm --split full --max-rows 2000000 --extra --bias-days 30 --recent-days 30 --recent-weight 3 --refit

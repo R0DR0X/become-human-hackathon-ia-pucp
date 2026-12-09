@@ -1,0 +1,3 @@
+# LGBr boosters of C17b (~80 MB, hard links of train/exp/out/t22b/LGBr_full_*.txt; on Kaggle they come from the
+# private kernel output rodrigopiantoanton/bh-t22b-full): not in git, like the U-Net weights
+LGBr_full_*.txt

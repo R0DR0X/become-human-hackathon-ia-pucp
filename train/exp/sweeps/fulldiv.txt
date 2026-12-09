@@ -1,0 +1,9 @@
+# full-data diverse ensemble members (audit variants), 2 GPUs in parallel
+--name FTH_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --thermo --seed 20
+--name FHD_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --hdiff --seed 21
+--name FDO_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --doury --seed 22
+--name FNL_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --nolearned --seed 23
+--name FALL_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --thermo --hdiff --nolearned --seed 24
+--name FSW2_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --scoredw 2 --seed 25
+--name FM_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --metricloss --seed 26
+--name FTH_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --thermo --seed 27

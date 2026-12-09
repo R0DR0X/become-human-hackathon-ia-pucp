@@ -1,4 +1,62 @@
-# Hackathon IA PUCP 2026 · Repositorio base
+# Nina Alerta · Become Human
+
+Avisos de **helada, incendio, viento fuerte y aire muy seco** para las próximas 72 horas, a **3 km**, en el Callejón
+de Huaylas y Conchucos (Áncash). Nuestro modelo de la competencia baja el GFS de ~27 km a 3 km y el producto lo
+convierte en niveles con una acción concreta.
+
+- **En vivo:** https://nina-alerta.rodrigopianto2005.workers.dev (productor) ·
+  https://nina-alerta.rodrigopianto2005.workers.dev/autoridad/ (autoridades)
+- **Integrantes:** Rodrigo Pianto, Tania Usca
+- **Video pitch:** [PENDIENTE: link al video]
+- **Reporte:** [`REPORTE_PRODUCTO.md`](REPORTE_PRODUCTO.md)
+
+## Qué hace y para quién
+
+- **Productor (agricultor, ganadero):** "¿Dónde estás?" → toca **Usar mi ubicación** (o busca su pueblo) y ve
+  cómo le va a ir **hoy, esta noche y mañana** en su celda de 3 km: una tarjeta por peligro con color, icono,
+  palabra y una acción. Puede suscribirse a un **SMS a las 06:00** los días con peligro (con consentimiento
+  explícito y baja en `/baja/`). Funciona en el celular y sin conexión con el último pronóstico guardado.
+- **Autoridad (municipalidad, COER, guardaparques):** mapa de OpenStreetMap con la grilla de 3 km coloreada por
+  peligro y hora (deslizador de 72 h), los 17 lugares con su peor nivel, el ranking de lugares y el boletín del día.
+
+## Cómo está armado
+
+```text
+app/engine/   motor en Python: GFS de Open-Meteo → mismos pesos del envío de Kaggle → niveles → JSON + boletines
+cloudflare/   Worker de Cloudflare: sirve la web, la API (/api/pronostico, /api/suscribir, /api/baja…) y el cron de SMS
+app/web/      web estática (sin build): vista del productor, /autoridad/ con Leaflet, /baja/
+train/        notebook reproducible del modelo (submission_notebook.ipynb)
+models/       manifiesto de los pesos
+```
+
+SMS: el Worker elige el proveedor según los secretos que tenga, en este orden: [SMSGate](https://docs.sms-gate.app/)
+(gratis y de código abierto, con un celular Android con chip; `SMSGATE_USER`, `SMSGATE_PASSWORD`),
+[Twilio](https://www.twilio.com/docs/messaging) (no necesita celular; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y
+`TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`) o, como alternativa, [textbee](https://github.com/textbee/textbee) (`TEXTBEE_API_KEY`). Sin
+ninguno, un enviador simulado registra cada SMS en KV y la demo funciona igual. Detalles en
+[`cloudflare/README.md`](cloudflare/README.md).
+
+## Probar y desplegar
+
+```bash
+# Pruebas
+node --test app/web/tests/*.test.js                 # web (lógica pura)
+cd cloudflare && npm install && npm run check        # Worker: tipos + pruebas + empaquetado (sin subir nada)
+.venv/bin/python -m pytest -q app/engine/tests       # motor
+
+# Local (web + API + SMS simulados en http://127.0.0.1:8787)
+cd cloudflare && cp .dev.vars.example .dev.vars && npx wrangler dev
+
+# Desplegar (cuenta de Cloudflare con los KV creados; ver cloudflare/README.md, "Desplegar")
+cd cloudflare && npx wrangler secret put PUBLISH_TOKEN
+npx wrangler secret put TWILIO_ACCOUNT_SID           # opcional (también TWILIO_AUTH_TOKEN y TWILIO_FROM): sin proveedor los SMS se simulan
+npx wrangler deploy
+.venv/bin/python -m app.engine publicar              # el motor publica el pronóstico (ver app/engine/README.md)
+```
+
+---
+
+# Plantilla de la competencia (referencia)
 
 **DSC PUCP × Grupo de Inteligencia Artificial PUCP (IA-PUCP)**
 
@@ -7,6 +65,8 @@ Convierte el pronóstico global del clima (GFS, ~27 km) en mapas de alta resoluc
 > **Lleva tu modelo más allá de la métrica.**
 
 Este repositorio es la **plantilla de tu equipo**: tiene la estructura, el starter del modelo y un ejemplo de producto que ya corre. Las reglas completas están en las **bases** y el detalle de cómo participar, en la **Guía del participante**. Si hay una contradicción, prevalecen las bases.
+
+**Curso intensivo:** cómo se entrena un modelo y cómo lo hicimos aquí, de los fundamentos a C15c, en [`docs/CURSO_INTENSIVO.md`](docs/CURSO_INTENSIVO.md).
 
 ## 0. Crea el repositorio de tu equipo
 

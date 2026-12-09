@@ -1,0 +1,10 @@
+# U-Net sweep 6: MOS base (state-dependent bias), forward-chain fold May (VM) + June (V1), pseudo-label seeds, metric loss, shift weights, wind frame
+--name MOS_v1 --lags=-2,-1,0,1,2 --target mos --width 64 --lr 1e-3
+--name MOS_vm --lags=-2,-1,0,1,2 --target mos --width 64 --lr 1e-3 --split VM
+--name B_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split VM
+--name M_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --metricloss
+--name P_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --pseudo train/exp/pseudo/pseudoV1_val.npy --seed 1
+--name P_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --pseudo train/exp/pseudo/pseudoV1_val.npy --seed 2
+--name SH5_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --shiftw 5
+--name ROT_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --rotframe
+--name MOSM_v1 --lags=-2,-1,0,1,2 --target mos --width 64 --lr 1e-3 --metricloss

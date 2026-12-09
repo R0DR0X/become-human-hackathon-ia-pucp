@@ -1,0 +1,3 @@
+# distilled students for the product (Kaggle; pseudo-labels from the private dataset bh-pseudo)
+--name DST_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --pseudo /kaggle/input/bh-pseudo/pseudo_test.npy --seed 30
+--name DST_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --split full --pseudo /kaggle/input/bh-pseudo/pseudo_test.npy --seed 31

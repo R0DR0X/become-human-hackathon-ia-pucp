@@ -1,0 +1,198 @@
+{
+ "folds": {
+  "V1": {
+   "filas": {
+    "C15a_analog": {
+     "score": 0.49308,
+     "r_RH_T_U_V": [
+      0.3431,
+      0.4096,
+      0.5819,
+      0.6931
+     ]
+    },
+    "producto_0.60ens_0.40GLtau30": {
+     "score": 0.48797,
+     "r_RH_T_U_V": [
+      0.3488,
+      0.4145,
+      0.5867,
+      0.6979
+     ]
+    },
+    "alternativa_0.60ens_0.40FBn3": {
+     "score": 0.48426,
+     "r_RH_T_U_V": [
+      0.3507,
+      0.4188,
+      0.5901,
+      0.7032
+     ]
+    },
+    "sensibilidad_0.80ens_0.20GLtau30": {
+     "score": 0.48527,
+     "r_RH_T_U_V": [
+      0.3474,
+      0.4213,
+      0.589,
+      0.7013
+     ]
+    },
+    "sensibilidad_0.70ens_0.30GLtau30": {
+     "score": 0.48751,
+     "r_RH_T_U_V": [
+      0.3472,
+      0.4169,
+      0.5871,
+      0.6989
+     ]
+    },
+    "sensibilidad_0.50ens_0.50GLtau30": {
+     "score": 0.48666,
+     "r_RH_T_U_V": [
+      0.3521,
+      0.414,
+      0.5882,
+      0.6994
+     ]
+    },
+    "solo_ens_con_h00": {
+     "score": 0.47558,
+     "r_RH_T_U_V": [
+      0.3529,
+      0.4348,
+      0.5987,
+      0.7118
+     ]
+    }
+   },
+   "brecha_producto_menos_C15a": -0.00511,
+   "brecha_FBn3_menos_C15a": -0.00882,
+   "dias_producto_peor": "25/29",
+   "dias_FBn3_peor": "28/29",
+   "producto_todas_las_horas": 0.47318,
+   "FBn3_todas_las_horas": 0.46914,
+   "check_C15a_vs_t29_eval": 0.0,
+   "check_producto_vs_T33": 5e-05,
+   "gltau30_vs_t29_horas_evaluadas": {
+    "max_abs": [
+     0.03125,
+     0.125,
+     0.007675,
+     0.007788
+    ],
+    "max_abs_tras_f16": [
+     0.03125,
+     0.0,
+     0.003906,
+     0.000977
+    ],
+    "fraccion_igual_f16": 0.999879
+   },
+   "miembros_ens": 15
+  },
+  "VM": {
+   "filas": {
+    "C15a_analog": {
+     "score": 0.44189,
+     "r_RH_T_U_V": [
+      0.3841,
+      0.475,
+      0.6371,
+      0.7363
+     ]
+    },
+    "producto_0.60ens_0.40GLtau30": {
+     "score": 0.4422,
+     "r_RH_T_U_V": [
+      0.3833,
+      0.477,
+      0.6353,
+      0.7358
+     ]
+    },
+    "alternativa_0.60ens_0.40FBn3": {
+     "score": 0.43613,
+     "r_RH_T_U_V": [
+      0.3964,
+      0.4813,
+      0.6371,
+      0.7406
+     ]
+    },
+    "sensibilidad_0.80ens_0.20GLtau30": {
+     "score": 0.43293,
+     "r_RH_T_U_V": [
+      0.398,
+      0.4949,
+      0.6345,
+      0.741
+     ]
+    },
+    "sensibilidad_0.70ens_0.30GLtau30": {
+     "score": 0.43829,
+     "r_RH_T_U_V": [
+      0.39,
+      0.4847,
+      0.6341,
+      0.7377
+     ]
+    },
+    "sensibilidad_0.50ens_0.50GLtau30": {
+     "score": 0.44463,
+     "r_RH_T_U_V": [
+      0.3778,
+      0.4707,
+      0.6375,
+      0.7358
+     ]
+    },
+    "solo_ens_con_h00": {
+     "score": 0.41806,
+     "r_RH_T_U_V": [
+      0.4173,
+      0.5186,
+      0.6398,
+      0.7521
+     ]
+    }
+   },
+   "brecha_producto_menos_C15a": 0.00031,
+   "brecha_FBn3_menos_C15a": -0.00576,
+   "dias_producto_peor": "15/30",
+   "dias_FBn3_peor": "25/30",
+   "producto_todas_las_horas": 0.41967,
+   "FBn3_todas_las_horas": 0.41375,
+   "check_C15a_vs_t29_eval": 0.0,
+   "check_producto_vs_T33": 5e-05,
+   "gltau30_vs_t29_horas_evaluadas": {
+    "max_abs": [
+     0.031258,
+     0.125,
+     0.003904,
+     0.003903
+    ],
+    "max_abs_tras_f16": [
+     0.0625,
+     0.0,
+     0.003906,
+     0.003906
+    ],
+    "fraccion_igual_f16": 0.999894
+   },
+   "miembros_ens": 6
+  }
+ },
+ "resumen": {
+  "ridge": "GLtau30",
+  "brecha_V1": -0.00511,
+  "brecha_VM": 0.00031,
+  "producto_V1": 0.48797,
+  "producto_VM": 0.4422,
+  "C15a_analogo_V1": 0.49308,
+  "C15a_analogo_VM": 0.44189,
+  "brecha_FBn3_V1": -0.00882,
+  "brecha_FBn3_VM": -0.00576,
+  "nota": "métrica oficial, horas evaluadas (00, 03, …, 21 UTC); C15a en Kaggle público = 0.51077"
+ }
+}

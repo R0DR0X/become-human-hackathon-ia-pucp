@@ -1,0 +1,5 @@
+# U-Net sweep 5: pseudo-labels (test-time season adaptation) and 24 h context
+--name P_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --pseudo train/exp/pseudo/pseudoV1_val.npy
+--name P05_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --pseudo train/exp/pseudo/pseudoV1_val.npy --pseudo-weight 0.5
+--name D_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --daily
+--name W64_lr1e3_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --seed 1

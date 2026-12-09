@@ -1,0 +1,21 @@
+[{"stream_name":"stdout","time":0.979570519,"data":"cpus 4\n"}
+,{"stream_name":"stdout","time":0.980962843,"data":"### RUN /usr/bin/python3 train/exp/t50/t50_test.py --out /kaggle/working/out --smoke 3\n"}
+,{"stream_name":"stdout","time":33.146200832,"data":"[  0.5 min] fit full HLf_lag0 1.4s [1/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":34.067685247,"data":"[  0.5 min] fit full GLtau30 2.3s [2/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":37.70982465,"data":"[  0.6 min] fit full R1 5.9s [3/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":37.776030955,"data":"[  0.6 min] fit full R3 3.7s [4/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":38.203630885,"data":"[  0.6 min] fit full R2 5.1s [5/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":40.62718523,"data":"[  0.6 min] fit full HLd_tau30 2.8s [6/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":42.893017071,"data":"[  0.7 min] fit full HLg_lag6 5.2s [7/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":43.493564964,"data":"[  0.7 min] fit full HLc5 11.7s [8/8] rss 386 MB\n"}
+,{"stream_name":"stdout","time":73.362139914,"data":"[  1.2 min] ridges, LGBr, PFN, sigma, h00 saved; U-Nets next\n"}
+,{"stream_name":"stdout","time":143.972562881,"data":"[  2.4 min] U-Net 1/1 F64_s0\n"}
+,{"stream_name":"stdout","time":144.146313342,"data":"[  2.4 min] DONE {\"smoke_groups\": 3, \"n_scored\": 264, \"fit_seconds\": {\"HLf_lag0\": 1.4, \"GLtau30\": 2.3, \"R1\": 5.9, \"R3\": 3.7, \"R2\": 5.1, \"HLd_tau30\": 2.8, \"HLg_lag6\": 5.2, \"HLc5\": 11.7}, \"h00_vs_refit\": 0.0, \"n_unets\": 1, \"ens_means\": {\"RH\": 55.99359893798828, \"T\": 281.86029052734375, \"U\": -1.097599983215332, \"V\": -0.5702000260353088}, \"minutes\": 2.36, \"files\": [\"ens_r.npy\", \"h0_r.npy\", \"lgb.npy\", \"pfn_R.npy\", \"rff_c.npy\", \"rff_r.npy\", \"s.npy\", \"t.npy\", \"zc_b0.npy\", \"zc_b1.npy\", \"zc_b2.npy\", \"zc_b3.npy\", \"zc_b4.npy\", \"zr_b0.npy\", \"zr_b1.npy\", \"zr_b2.npy\", \"zr_b3.npy\", \"zr_b4.npy\"]}\n"}
+,{"stream_name":"stdout","time":145.16922281,"data":"### EXIT 0\n"}
+,{"stream_name":"stderr","time":147.786241832,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":147.786298463,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":148.088725688,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":148.088754463,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":149.096173405,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":150.273440739,"data":"[NbConvertApp] Writing 436287 bytes to __results__.html\n"}
+]

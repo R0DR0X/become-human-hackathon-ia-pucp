@@ -1,0 +1,10 @@
+# T23: U-Net with the out-of-fold FBn3 ridge fields as 4 extra input channels (R) vs same-session default twins (B),
+# W64 / lr 1e-3 family (as T14B), 2 seeds x V1/VM, validation only. Paths relative to /content/bh on the Colab VM.
+--name T23R_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --extra-input ridge/FBn3oof_v1.npz
+--name T23B_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T23R_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM --extra-input ridge/FBn3oof_vm.npz
+--name T23B_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T23R_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --extra-input ridge/FBn3oof_v1.npz
+--name T23B_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T23R_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM --extra-input ridge/FBn3oof_vm.npz
+--name T23B_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM

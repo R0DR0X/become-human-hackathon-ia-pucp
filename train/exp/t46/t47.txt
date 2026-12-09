@@ -1,0 +1,13 @@
+# T47: dual-grid ablations of T46 (L81), train/exp/t46/dualnet.py W64 / lr 1e-3 / 40 epochs / lags -2..2 / EMA 0.999 as
+# T46D and T31's default twins T31B_{v1,vm}_s{0,1} (the matched baseline B), 2 seeds x V1/VM, validation only.
+#   Da = --single-head      one output head, every hour in the loss, 00 UTC from the model
+#   Db = --keep-hours 0,1   T46's seven hour heads, 00/01 UTC in the loss (routed to head 03), 00 UTC from the model
+# Paths relative to /content/bh on the Colab VM; --out is added by the runner.
+--name T47Da_v1_s0 --split V1 --seed 0 --single-head --light
+--name T47Db_v1_s0 --split V1 --seed 0 --keep-hours 0,1 --light
+--name T47Da_vm_s0 --split VM --seed 0 --single-head --light
+--name T47Db_vm_s0 --split VM --seed 0 --keep-hours 0,1 --light
+--name T47Da_v1_s1 --split V1 --seed 1 --single-head --light
+--name T47Db_v1_s1 --split V1 --seed 1 --keep-hours 0,1 --light
+--name T47Da_vm_s1 --split VM --seed 1 --single-head --light
+--name T47Db_vm_s1 --split VM --seed 1 --keep-hours 0,1 --light

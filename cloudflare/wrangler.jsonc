@@ -1,0 +1,50 @@
+// Worker de Nina Alerta: web estática (app/web) + API del pronóstico + avisos por SMS (ver README.md).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nina-alerta",
+  "main": "src/index.ts",
+  // La más reciente que soporta el workerd instalado (1.20261127.1); subirla al actualizar wrangler.
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Web estática servida tal cual desde app/web (no se edita desde aquí).
+  // - html_handling por defecto (auto-trailing-slash): /autoridad → 301 a /autoridad/.
+  // - not_found_handling por defecto ("none"): sin modo single-page-application.
+  // - Solo /api/* pasa primero por el Worker; el resto se sirve directo de los assets.
+  // - Wrangler no tiene opción de config para excluir archivos: hace falta app/web/.assetsignore con
+  //   `tests/` y `README.md` (ver README.md, "Assets").
+  "assets": {
+    "directory": "../app/web",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // IDs de relleno: reemplazar por los que imprime `npx wrangler kv namespace create <NOMBRE>` (README.md).
+  "kv_namespaces": [
+    { "binding": "SUBS", "id": "af932953c7264ff9a8f530bc40543910" },
+    { "binding": "FORECAST", "id": "1a94428cc3494d6e9db854cb660b2db3" }
+  ],
+
+  // 11:00 UTC = 06:00 en Perú (UTC−5, sin horario de verano).
+  "triggers": { "crons": ["0 11 * * *"] },
+
+  // Variables no secretas.
+  "vars": {
+    // Mensajes por corrida del cron (plan gratis: 50 subrequests por invocación).
+    // Si hay más suscriptores, el cron sigue donde quedó en la próxima corrida del mismo día (README.md).
+    "MAX_ENVIOS_POR_CORRIDA": "40",
+    // Base de la URL de baja que va en cada SMS.
+    "URL_PUBLICA": "https://nina-alerta.rodrigopianto2005.workers.dev"
+  },
+
+  // Secretos: se cargan con `npx wrangler secret put <NOMBRE>`; nunca en este archivo ni en el código.
+  // Opcionales (no van en "required"), en orden de prioridad: SMSGATE_USER/SMSGATE_PASSWORD,
+  // TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM o TEXTBEE_API_KEY. Sin ellos los SMS se simulan (SUBS `smslog:*`); ver README.md, "Avisos por SMS".
+  "secrets": {
+    "required": ["PUBLISH_TOKEN"]
+  },
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}

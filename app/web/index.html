@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina Alerta · ¿Cómo te va a ir?</title>
+<meta name="description" content="Avisos de helada, incendio, viento y aire seco para hoy, esta noche y mañana en tu zona de Áncash, a 3 km. Avisos gratis por SMS.">
+<meta name="theme-color" content="#fbf4e2">
+<link rel="icon" href="/img/icono.png" type="image/png">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/productor.css">
+<script type="module" src="/js/productor.js"></script>
+</head>
+<body>
+<a class="saltar" href="#pronostico">Saltar al pronóstico</a>
+<div class="greca" aria-hidden="true"></div>
+<div class="app">
+  <header class="top">
+    <p class="marca">Nina Alerta <span>· Áncash</span></p>
+    <a class="enlace-mapa" href="/autoridad/">Mapa para autoridades</a>
+  </header>
+
+  <main>
+    <section class="donde" id="donde" aria-labelledby="donde-t">
+      <h1 id="donde-t" tabindex="-1">¿Dónde estás?</h1>
+      <button type="button" class="btn grande" id="usar-ubicacion" disabled>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.6" fill="currentColor"/></svg>
+        Usar mi ubicación
+      </button>
+      <p class="razon" id="razon">Así buscamos tu zona de 3 km. Tu ubicación no sale de tu teléfono.</p>
+      <p class="mensaje" id="ubicacion-msg" role="status">Cargando el pronóstico…</p>
+
+      <div class="elegir">
+        <label for="buscar">O busca tu lugar</label>
+        <input id="buscar" type="search" placeholder="Ej.: Huaraz, Caraz, Chavín" autocomplete="off" disabled>
+        <ul class="lugares" id="lista-lugares" aria-label="Lugares"></ul>
+      </div>
+    </section>
+
+    <section class="resultado" id="pronostico" aria-labelledby="pron-t" tabindex="-1" hidden>
+      <div class="resultado-cab">
+        <h2 id="pron-t">Cómo te va a ir</h2>
+        <button type="button" class="btn ghost chico" id="cambiar">Cambiar lugar</button>
+      </div>
+      <p class="referencia" id="referencia"></p>
+      <p class="aviso-datos" id="aviso-datos" role="status" hidden></p>
+      <div id="periodos"></div>
+
+      <section class="panel" id="quema-panel" aria-labelledby="quema-t">
+        <h3 id="quema-t">¿Puedo quemar rastrojo?</h3>
+        <ul class="burn" id="quema"></ul>
+      </section>
+    </section>
+
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <section class="sms" id="avisos" aria-labelledby="sms-t">
+      <h2 id="sms-t">Recibe los avisos por SMS</h2>
+      <p>Un mensaje a las 6 de la mañana, solo los días con peligro. Gratis.</p>
+      <form id="form-sms" novalidate>
+        <label for="telefono">Tu celular</label>
+        <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="987 654 321" required>
+        <label class="consent"><input type="checkbox" id="consentimiento" required>
+          <span>Acepto recibir avisos de Nina Alerta por SMS en este número (como máximo uno al día). Puedo darme de baja cuando quiera.</span></label>
+        <p class="nota" id="sms-lugar">Primero elige tu lugar arriba.</p>
+        <button type="submit" class="btn grande" id="sms-enviar">Avisarme por SMS</button>
+        <p class="mensaje" id="sms-msg" role="status" hidden></p>
+      </form>
+      <p class="baja"><a href="/baja/">¿Ya no quieres recibir SMS? Date de baja aquí</a></p>
+    </section>
+
+    <footer class="pie">
+      <p id="pie-modelo">Pronóstico de 3 km de nuestro modelo (Become Human) sobre el GFS. No incluye lluvias ni huaicos: para eso, sigue los avisos de SENAMHI.</p>
+      <p>Cubre el Callejón de Huaylas y Conchucos (Áncash).</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

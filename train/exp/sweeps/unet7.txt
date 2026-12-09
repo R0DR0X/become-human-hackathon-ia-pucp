@@ -1,0 +1,11 @@
+# sweep 7: worldwide-audit fixes, each on both forward-chain folds (VM = May, V1 = June)
+--name TH_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --thermo --split VM
+--name TH_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --thermo
+--name HD_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --hdiff --split VM
+--name HD_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --hdiff
+--name DO_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --doury --split VM
+--name DO_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --doury
+--name NL_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --nolearned --split VM
+--name NL_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --nolearned
+--name ALL_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --thermo --hdiff --nolearned --split VM
+--name ALL_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --thermo --hdiff --nolearned

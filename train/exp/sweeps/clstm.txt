@@ -1,0 +1,5 @@
+# ConvLSTM over the GFS lag sequence (Carhuancho 2025 family), both folds; short (-2..2) and long (-6..2) sequences
+--name CL_v1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32
+--name CL_vm --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32 --split VM
+--name CLL_v1 --lags=-6,-5,-4,-3,-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32
+--name CLL_vm --lags=-6,-5,-4,-3,-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --clstm 32 --split VM

@@ -1,0 +1,13 @@
+# T14b: H-forward lags (to +4 h and to +7 h) and same-machine baseline twins, 2 seeds x V1/VM
+--name T14LF4_v1_s0 --lags=-2,-1,0,1,2,3,4 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T14LF4_vm_s0 --lags=-2,-1,0,1,2,3,4 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T14LF4_v1_s1 --lags=-2,-1,0,1,2,3,4 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T14LF4_vm_s1 --lags=-2,-1,0,1,2,3,4 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM
+--name T14LF7_v1_s0 --lags=-2,-1,0,1,2,4,7 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T14LF7_vm_s0 --lags=-2,-1,0,1,2,4,7 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T14LF7_v1_s1 --lags=-2,-1,0,1,2,4,7 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T14LF7_vm_s1 --lags=-2,-1,0,1,2,4,7 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM
+--name T14B_v1_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T14B_vm_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T14B_v1_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T14B_vm_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM

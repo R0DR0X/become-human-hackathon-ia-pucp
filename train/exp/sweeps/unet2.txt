@@ -1,0 +1,6 @@
+# U-Net on Colab T4
+--name B_lag5_bias --lags=-2,-1,0,1,2 --target bias
+--name C_lag5_clim --lags=-2,-1,0,1,2 --target clim
+--name E_lag7_bias --lags=-4,-2,-1,0,1,2,4 --target bias
+--name B_lag5_bias_full --lags=-2,-1,0,1,2 --target bias --split full
+--name C_lag5_clim_full --lags=-2,-1,0,1,2 --target clim --split full

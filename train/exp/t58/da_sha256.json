@@ -1,0 +1,8 @@
+{
+ "T47Da_v1_s0_val_scored.npy": "49100bcc3918d4fd894fb91e05a5e10422f16c6d9bcf4191a6402f098e459585",
+ "T47Da_v1_s1_val_scored.npy": "99f56d293d6e70a2648545c91587883f7caf5dfdf0018d8be869749a6a0ba8c4",
+ "T51Da_v1_s2_val_scored.npy": "4571d71b38d0422e290d1bc7e739ebe02da5ccd0bf3f78cfdeca16e1f17897e3",
+ "T47Da_vm_s0_val_scored.npy": "3179708567bc1951cdcd2c48bbe9d2ae62d83aff4463a9dfb38b647332c8dd4d",
+ "T47Da_vm_s1_val_scored.npy": "f55feaa1f5784cf0940e343f6408591b5a72ede1b950ed2700d230e2407b7661",
+ "T51Da_vm_s2_val_scored.npy": "607b45020b62db2b072cb41d8dedaa50d2be06170f9fc98beb024f0e8cffb633"
+}

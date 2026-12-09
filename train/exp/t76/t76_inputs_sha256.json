@@ -1,0 +1,20 @@
+{
+ "d_val": {
+  "T46D_v1_s0_val_scored.npy": "a6da37b9860933d0ce44f82038da41d10f20959058374b4ce6cc9e508db93546",
+  "T46D_v1_s1_val_scored.npy": "50485a416dd6cc685ddf0b7145ed98a78cc54cef0ad5c74c7390952c70e7c3a5",
+  "T71D_v1_s2_val_scored.npy": "431445b4aa549a7bd3b83cbc5a52c1d3207fdab3ac9fbe515585203eda997858",
+  "T46D_vm_s0_val_scored.npy": "25e1a5eafd62d284d5116edb39ce34b635a0bfb955d19f309159a802313ec01d",
+  "T46D_vm_s1_val_scored.npy": "1232e685d846b4868bc1e854d2f22e380ea959b0ed124dae4bc2d38ad50101a2",
+  "T71D_vm_s2_val_scored.npy": "93dd65dec550285403472f69f8c0f76296ac51ce3e5c143ba475ca5d4ff03173"
+ },
+ "da_full": {
+  "T52Da_full_s0_test_scored.npy": "275e7347dcb1da8ef15dc3ddfb8573a2b63145bdf6821fd1611c7cd4a7fbcb17",
+  "T52Da_full_s1_test_scored.npy": "9955f982a1d6acd82c9bedf4775fc0592edd8bbb5df2f4c87603b3fcce3e8006",
+  "T52Da_full_s2_test_scored.npy": "51ccecfdabfad10623fc1be31cbc239dd533854ac9cea969a27573b424ac92c1"
+ },
+ "d_full": {
+  "T71D_full_s0_test_scored.npy": "1acf0cba932e0f9029d25a16f04a70cca896816159c95e387fad1fa7ab9c1b75",
+  "T71D_full_s1_test_scored.npy": "183eb20f45590ebf792ec58452f7697c17530de345b38d832328eae8a2a7cb16",
+  "T71D_full_s2_test_scored.npy": "c43387f2b3485140258315f90c83afb8d3e655ce853dd01bae36be5a42c23100"
+ }
+}

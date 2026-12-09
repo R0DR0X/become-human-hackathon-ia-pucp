@@ -18,3 +18,16 @@ venv/
 # Claves y entorno
 .env
 kaggle.json
+train/exp/out/
+train/exp/pseudo/
+docs/refs/
+
+# Model weights: published separately (Hugging Face or Kaggle dataset), not in git
+models/*.pt
+models/*.safetensors
+
+# Cloudflare Worker (T35)
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.skills/
+cloudflare/.dev.vars

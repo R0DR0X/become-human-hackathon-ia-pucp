@@ -1,0 +1,9 @@
+# T14a: H-hour (FiLM hour embedding, dim 16) and H-xbias (K=5 date blocks) vs the W64_lr1e3 / B_vm family, 2 seeds x V1/VM
+--name T14HE_v1_s0 --lags=-2,-1,0,1,2 --hourembed 16 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T14HE_vm_s0 --lags=-2,-1,0,1,2 --hourembed 16 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T14HE_v1_s1 --lags=-2,-1,0,1,2 --hourembed 16 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T14HE_vm_s1 --lags=-2,-1,0,1,2 --hourembed 16 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM
+--name T14XB_v1_s0 --lags=-2,-1,0,1,2 --xbias 5 --target bias --width 64 --lr 1e-3 --light --seed 0
+--name T14XB_vm_s0 --lags=-2,-1,0,1,2 --xbias 5 --target bias --width 64 --lr 1e-3 --light --seed 0 --split VM
+--name T14XB_v1_s1 --lags=-2,-1,0,1,2 --xbias 5 --target bias --width 64 --lr 1e-3 --light --seed 1
+--name T14XB_vm_s1 --lags=-2,-1,0,1,2 --xbias 5 --target bias --width 64 --lr 1e-3 --light --seed 1 --split VM

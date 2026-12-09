@@ -1,0 +1,10 @@
+# U-Net sweep 4: schedule length / capacity on V1, then 5-seed full ensemble
+--name W64_ep30 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 30
+--name W64_ep25 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 25
+--name W64_lr1e3 --lags=-2,-1,0,1,2 --target bias --width 64 --lr 1e-3
+--name W96_ep30 --lags=-2,-1,0,1,2 --target bias --width 96 --epochs 30
+--name F64_s0 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 35 --split full --seed 0
+--name F64_s1 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 35 --split full --seed 1
+--name F64_s2 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 35 --split full --seed 2
+--name F64_s3 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 35 --split full --seed 3
+--name F64_s4 --lags=-2,-1,0,1,2 --target bias --width 64 --epochs 35 --split full --seed 4
